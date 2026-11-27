@@ -7,6 +7,7 @@ import AdminQuickAccessTab from './AdminQuickAccessTab';
 import { renderWithRouter } from '@/test/utils';
 import { server } from '@/test/msw/server';
 import { loginAsUser } from '@/test/helpers/auth.helpers';
+import { answerConfirmDialogs } from '@/test/helpers/confirm.helpers';
 
 // ---------------------------------------------------------------------------
 // The QUICK ACCESS panel derives its four counters from `search_info.total` of:
@@ -188,5 +189,80 @@ describe('AdminQuickAccessTab', () => {
         renderQuickAccess();
 
         expect(await screen.findByText(/Failed to load the administration statistics/i)).toBeInTheDocument();
+    });
+
+    it('TC-AH7: RECOMPUTE ALL PIVOTS starts one regeneration of every UVP5 project after confirmation, up-to-date pivots kept', async () => {
+        const user = userEvent.setup();
+        mockCounters();
+        const bodies: unknown[] = [];
+        server.use(
+            http.post('*/admin/samples/pivots/regenerate', async ({ request }) => {
+                bodies.push(await request.json());
+                return HttpResponse.json({ task_id: 77, task_type: 'REGENERATE_PIVOT', task_status: 'PENDING' });
+            }),
+        );
+        renderQuickAccess();
+
+        const refuse = answerConfirmDialogs(false);
+        await user.click(screen.getByRole('button', { name: /recompute all pivots/i }));
+        await new Promise((r) => setTimeout(r, 50));
+        expect(bodies).toHaveLength(0);
+        refuse.mockRestore();
+
+        const accept = answerConfirmDialogs(true);
+        await user.click(screen.getByRole('button', { name: /recompute all pivots/i }));
+
+        await waitFor(() => expect(bodies).toEqual([{ force: false }]));
+        expect(accept.mock.calls[0][0]).toMatchObject({ title: 'Recompute pivots' });
+        expect(await screen.findByText(/Pivot regeneration task #77 started/)).toBeInTheDocument();
+    });
+
+    it('TC-AH9: the "already up to date" box of the confirmation forces the regeneration', async () => {
+        const user = userEvent.setup();
+        mockCounters();
+        const bodies: unknown[] = [];
+        server.use(
+            http.post('*/admin/samples/pivots/regenerate', async ({ request }) => {
+                bodies.push(await request.json());
+                return HttpResponse.json({ task_id: 78, task_type: 'REGENERATE_PIVOT', task_status: 'PENDING' });
+            }),
+        );
+        renderQuickAccess();
+
+        await user.click(screen.getByRole('button', { name: /recompute all pivots/i }));
+        await user.click(await screen.findByRole('checkbox', { name: /also rebuild the pivots already up to date/i }));
+        await user.click(screen.getByRole('button', { name: 'Recompute' }));
+
+        await waitFor(() => expect(bodies).toEqual([{ force: true }]));
+    });
+
+    it('TC-AH10: RECOMPUTE ALL PIVOTS reports a regeneration already running', async () => {
+        const user = userEvent.setup();
+        mockCounters();
+        answerConfirmDialogs(true);
+        server.use(
+            http.post('*/admin/samples/pivots/regenerate', () =>
+                HttpResponse.json({ errors: ['A pivot regeneration task is already running'] }, { status: 409 })),
+        );
+        renderQuickAccess();
+
+        await user.click(screen.getByRole('button', { name: /recompute all pivots/i }));
+
+        expect(await screen.findByText('A pivot regeneration task is already running')).toBeInTheDocument();
+    });
+
+    it('TC-AH8: RECOMPUTE ALL PIVOTS reports a refused start', async () => {
+        const user = userEvent.setup();
+        mockCounters();
+        answerConfirmDialogs(true);
+        server.use(
+            http.post('*/admin/samples/pivots/regenerate', () =>
+                HttpResponse.json({ errors: ['Logged user cannot regenerate pivots'] }, { status: 403 })),
+        );
+        renderQuickAccess();
+
+        await user.click(screen.getByRole('button', { name: /recompute all pivots/i }));
+
+        expect(await screen.findByText('Logged user cannot regenerate pivots')).toBeInTheDocument();
     });
 });
