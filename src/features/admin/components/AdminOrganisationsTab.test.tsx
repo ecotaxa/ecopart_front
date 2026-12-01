@@ -1,0 +1,191 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useLocation } from 'react-router-dom';
+import { http, HttpResponse } from 'msw';
+
+import AdminOrganisationsTab from './AdminOrganisationsTab';
+import { renderWithRouter } from '@/test/utils';
+import { server } from '@/test/msw/server';
+import { loginAsUser } from '@/test/helpers/auth.helpers';
+import { answerConfirmDialogs } from '@/test/helpers/confirm.helpers';
+import type { AdminOrganisation } from '../api/adminOrganisations.api';
+
+function LocationProbe() {
+    const location = useLocation();
+    return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+// ---------------------------------------------------------------------------
+// The admin ORGANISATIONS tab: POST /organisations/searches (list),
+// PATCH /organisations/:id (edit dialog), GET /organisations/edmo (EDMO search),
+// POST /organisations/:id/merge (merge dialog), DELETE /organisations/:id.
+// ---------------------------------------------------------------------------
+type SearchCall = { sort_by: string | null; filters: unknown };
+let searchCalls: SearchCall[] = [];
+
+const makeOrganisation = (overrides: Partial<AdminOrganisation> = {}): AdminOrganisation => ({
+    organisation_id: 1,
+    organisation_name: 'LOV',
+    organisation_edmo_id: null,
+    organisation_creation_utc_date_time: '2026-11-30T00:00:00.000Z',
+    user_count: 3,
+    ...overrides,
+});
+
+const LOV = makeOrganisation();
+const SORBONNE = makeOrganisation({ organisation_id: 2, organisation_name: 'Sorbonne University', organisation_edmo_id: 4962, user_count: 1 });
+
+const mockSearch = (organisations: AdminOrganisation[]) => {
+    server.use(
+        http.post('*/organisations/searches', async ({ request }) => {
+            const url = new URL(request.url);
+            searchCalls.push({ sort_by: url.searchParams.get('sort_by'), filters: await request.json() });
+            return HttpResponse.json({ search_info: { total: organisations.length, page: 1, limit: 10 }, organisations });
+        }),
+    );
+};
+
+const renderTab = () =>
+    renderWithRouter(<><AdminOrganisationsTab /><LocationProbe /></>, { route: '/admin/organisations' });
+
+describe('AdminOrganisationsTab', () => {
+    beforeEach(() => {
+        loginAsUser();
+        searchCalls = [];
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('lists the organisations sorted by name, with a link to the EDMO page', async () => {
+        mockSearch([LOV, SORBONNE]);
+
+        renderTab();
+
+        expect(await screen.findByText('Sorbonne University')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: '4962' })).toHaveAttribute('href', 'https://edmo.seadatanet.org/report/4962');
+        await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.sort_by).toBe('asc(organisation_name)'));
+    });
+
+    it('filters the organisations without EDMO id', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+
+        renderTab();
+        await screen.findByText('LOV');
+        await user.click(screen.getByLabelText('Without EDMO id only'));
+
+        await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.filters).toEqual([
+            { field: 'organisation_edmo_id', operator: '=', value: 'null' },
+        ]));
+    });
+
+    it('edits an organisation: EDMO search, EDMO name taken, then saved', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+        let patchBody: unknown;
+        let edmoSearched: string | null = null;
+        server.use(
+            http.get('*/organisations/edmo', ({ request }) => {
+                edmoSearched = new URL(request.url).searchParams.get('name');
+                return HttpResponse.json([{ edmo_id: 1279, name: "Laboratoire d'Océanographie de Villefranche" }]);
+            }),
+            http.patch('*/organisations/:id', async ({ request }) => {
+                patchBody = await request.json();
+                return HttpResponse.json({ ...LOV, organisation_name: "Laboratoire d'Océanographie de Villefranche", organisation_edmo_id: 1279 });
+            }),
+        );
+
+        renderTab();
+        await user.click(await screen.findByText('LOV'));
+        const dialog = await screen.findByRole('dialog');
+        await user.type(within(dialog).getByLabelText('EDMO organisation'), 'villefranche');
+        await user.click(await screen.findByText("Laboratoire d'Océanographie de Villefranche (EDMO 1279)"));
+        await user.click(within(dialog).getByRole('button', { name: 'Use the EDMO name' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(patchBody).toEqual({
+            organisation_name: "Laboratoire d'Océanographie de Villefranche",
+            organisation_edmo_id: 1279,
+        }));
+        expect(edmoSearched).toBe('villefranche');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('shows the backend refusal of a name already used', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+        server.use(
+            http.patch('*/organisations/:id', () =>
+                HttpResponse.json({ errors: ['Organisation name already used by another organisation'] }, { status: 409 })),
+        );
+
+        renderTab();
+        await user.click(await screen.findByText('LOV'));
+        const dialog = await screen.findByRole('dialog');
+        const name = within(dialog).getByLabelText(/Name/);
+        await user.clear(name);
+        await user.type(name, 'IMEV');
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        expect(await within(dialog).findByText('Organisation name already used by another organisation')).toBeInTheDocument();
+    });
+
+    it('merges the selected organisations into the one with an EDMO id by default', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV, SORBONNE]);
+        let merge: { target: string; body: unknown } | null = null;
+        server.use(
+            http.post('*/organisations/:id/merge', async ({ params, request }) => {
+                merge = { target: String(params.id), body: await request.json() };
+                return HttpResponse.json({ ...SORBONNE, user_count: 4 });
+            }),
+        );
+
+        renderTab();
+        await screen.findByText('LOV');
+        const checkboxes = screen.getAllByRole('checkbox');
+        await user.click(checkboxes[1]);
+        await user.click(checkboxes[2]);
+        await user.click(screen.getByRole('button', { name: 'MERGE' }));
+
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText(/1 organisation\(s\) will be deleted and their 3 user\(s\) moved to "Sorbonne University"/)).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Merge' }));
+
+        await waitFor(() => expect(merge).toEqual({ target: '2', body: { organisation_ids: [1] } }));
+    });
+
+    it('deletes the selected organisations after confirmation', async () => {
+        const user = userEvent.setup();
+        mockSearch([makeOrganisation({ user_count: 0 })]);
+        const deleted: string[] = [];
+        server.use(http.delete('*/organisations/:id', ({ params }) => {
+            deleted.push(String(params.id));
+            return HttpResponse.json({ message: 'Organisation deleted' });
+        }));
+        answerConfirmDialogs(true);
+
+        renderTab();
+        await screen.findByText('LOV');
+        await user.click(screen.getAllByRole('checkbox')[1]);
+        await user.click(screen.getByRole('button', { name: 'DELETE' }));
+
+        await waitFor(() => expect(deleted).toEqual(['1']));
+    });
+
+    it('opens the users of the selected organisations', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+
+        renderTab();
+        await screen.findByText('LOV');
+        await user.click(screen.getAllByRole('checkbox')[1]);
+        await user.click(screen.getByRole('button', { name: 'USERS' }));
+
+        const location = decodeURIComponent(screen.getByTestId('location').textContent ?? '');
+        expect(location).toBe('/admin/users?organisation=["LOV"]');
+    });
+});

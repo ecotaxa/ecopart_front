@@ -12,3 +12,19 @@ export function parseUserIdsParam(raw: string | null): number[] {
         .filter((n) => Number.isInteger(n) && n > 0);
     return Array.from(new Set(ids));
 }
+
+/**
+ * Parse the organisation names the admin ORGANISATIONS tab passes to the USERS
+ * tab (`?organisation=["LOV","IMEV"]`, a JSON array since names may hold commas).
+ * Anything else gives no name.
+ */
+export function parseOrganisationsParam(raw: string | null): string[] {
+    if (!raw) return [];
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return Array.from(new Set(parsed.filter((name): name is string => typeof name === "string" && name.trim() !== "")));
+    } catch {
+        return [];
+    }
+}

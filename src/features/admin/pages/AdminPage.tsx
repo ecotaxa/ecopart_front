@@ -13,10 +13,12 @@ import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import ViewModuleIcon from "@mui/icons-material/ViewModule";
 import ListAltIcon from "@mui/icons-material/ListAlt";
 import SyncIcon from "@mui/icons-material/Sync";
+import CorporateFareIcon from "@mui/icons-material/CorporateFare";
 
 import AdminQuickAccessTab from "../components/AdminQuickAccessTab";
 import AdminTasksTab from "../components/AdminTasksTab";
 import AdminUsersTab from "../components/AdminUsersTab";
+import AdminOrganisationsTab from "../components/AdminOrganisationsTab";
 import AdminProjectsTab from "../components/AdminProjectsTab";
 import AdminUpdatesTab from "../components/AdminUpdatesTab";
 import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
@@ -24,8 +26,8 @@ import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageL
 /**
  * AdminPage — the EcoPart administration console (route `/admin`, admins only).
  *
- * Mirrors the tabbed layout of ProjectDetailsPage. All five panels — QUICK
- * ACCESS, USERS, PROJECTS, TASKS and UPDATES — are implemented. The active tab
+ * Mirrors the tabbed layout of ProjectDetailsPage. Its panels: QUICK ACCESS,
+ * USERS, ORGANISATIONS, PROJECTS, TASKS and UPDATES. The active tab
  * is driven by the `:tabName` route param so tabs are linkable, defaulting to
  * QUICK ACCESS.
  */
@@ -36,6 +38,7 @@ export default function AdminPage() {
     const tabDefinitions = useMemo(() => ([
         { slug: "quick-access", label: "QUICK ACCESS", icon: <StarIcon /> },
         { slug: "users", label: "USERS", icon: <PeopleAltIcon /> },
+        { slug: "organisations", label: "ORGANISATIONS", icon: <CorporateFareIcon /> },
         { slug: "projects", label: "PROJECTS", icon: <ViewModuleIcon /> },
         { slug: "tasks", label: "TASKS", icon: <ListAltIcon /> },
         { slug: "updates", label: "UPDATES", icon: <SyncIcon /> },
@@ -86,6 +89,7 @@ export default function AdminPage() {
             <Box sx={{ minHeight: 400 }}>
                 {currentSlug === "quick-access" && <AdminQuickAccessTab />}
                 {currentSlug === "users" && <AdminUsersTab />}
+                {currentSlug === "organisations" && <AdminOrganisationsTab />}
                 {currentSlug === "projects" && <AdminProjectsTab />}
                 {currentSlug === "tasks" && <AdminTasksTab />}
                 {currentSlug === "updates" && <AdminUpdatesTab />}
