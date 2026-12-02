@@ -23,6 +23,7 @@ import {
     previewSamplesQcGraphs,
 } from '../api/projects.api';
 import { useProjectImportTab } from './useProjectImportTab';
+import { ApiError } from '@/shared/api/http';
 import { renderHookWithProviders } from '@/test/utils';
 
 const mockedGetProjectById = vi.mocked(getProjectById);
@@ -294,5 +295,72 @@ describe('useProjectImportTab', () => {
         expect(result.current.selectedCtdSamples.ids.size).toBe(0);
         expect(result.current.isImporting).toBe(false);
         expect(result.current.snackbar.open).toBe(true);
+    });
+
+    // TC-N14: a listing the server gateway gave up on is explained, and RETRY lists again
+    it('TC-N14: explains a gateway timeout of the raw listing and lists again on retry', async () => {
+        mockedGetImportableRawSamples.mockRejectedValueOnce(new ApiError(504, []));
+
+        const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+
+        await waitFor(() => {
+            expect(result.current.loadingRaw).toBe(false);
+        });
+        expect(result.current.rawSamples).toEqual([]);
+        expect(result.current.rawError).toMatch(/took too long to list the samples \(HTTP 504\)/);
+        expect(result.current.rawError).toMatch(/retry/i);
+        // The other lists are not affected.
+        await waitFor(() => {
+            expect(result.current.ctdSamples).toHaveLength(2);
+        });
+        expect(result.current.ctdError).toBeNull();
+
+        act(() => {
+            result.current.retryRawSamples();
+        });
+
+        await waitFor(() => {
+            expect(result.current.rawSamples).toHaveLength(2);
+        });
+        expect(result.current.rawError).toBeNull();
+        expect(mockedGetImportableRawSamples).toHaveBeenCalledTimes(2);
+    });
+
+    // TC-N15: any other listing failure keeps the server's own message
+    it('TC-N15: keeps the server message of another listing failure', async () => {
+        mockedGetImportableCtdSamples.mockRejectedValueOnce(new ApiError(500, ['Cannot list importable CTD samples']));
+
+        const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+
+        await waitFor(() => {
+            expect(result.current.loadingCtd).toBe(false);
+        });
+        expect(result.current.ctdError).toBe('Cannot list importable CTD samples');
+        expect(result.current.rawError).toBeNull();
+    });
+
+    // TC-N16: the import is queued even when the listing that follows it times out
+    it('TC-N16: a listing failing after a queued import is not reported as a failed import', async () => {
+        const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+
+        await waitFor(() => {
+            expect(result.current.rawSamples).toHaveLength(2);
+        });
+
+        mockedGetImportableRawSamples.mockRejectedValueOnce(new ApiError(504, []));
+
+        await act(async () => {
+            await result.current.handlePreImportRawSamples(true);
+        });
+        await act(async () => {
+            await result.current.confirmAndExecuteRawImport();
+        });
+
+        expect(mockedImportRawSamples).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(result.current.rawError).toMatch(/HTTP 504/);
+        });
+        expect(result.current.snackbar.severity).toBe('success');
+        expect(result.current.isImporting).toBe(false);
     });
 });
