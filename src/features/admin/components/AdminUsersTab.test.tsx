@@ -487,7 +487,7 @@ describe('AdminUsersTab', () => {
         expect(screen.getByText('2 task owners')).toBeInTheDocument();
     });
 
-    it('TC-AF24: scopes the user search by organisation and shows a chip when opened with ?organisation= (from the ORGANISATIONS tab)', async () => {
+    it('TC-AF25: scopes the user search by organisation and shows a chip when opened with ?organisation= (from the ORGANISATIONS tab)', async () => {
         mockUsersSearch([makeUser({ user_id: 11 })], 1);
 
         renderWithRouter(<><AdminUsersTab /><LocationProbe /></>, {

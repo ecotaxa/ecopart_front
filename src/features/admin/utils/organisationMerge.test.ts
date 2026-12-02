@@ -9,7 +9,7 @@ const organisation = (organisation_id: number, user_count: number, organisation_
 });
 
 describe('defaultMergeTarget', () => {
-    it('keeps the organisation with an EDMO id, else the most used, else the lowest id', () => {
+    it('TC-AP14: keeps the organisation with an EDMO id, else the most used, else the lowest id', () => {
         expect(defaultMergeTarget([organisation(1, 9), organisation(2, 1, 4962)])?.organisation_id).toBe(2);
         expect(defaultMergeTarget([organisation(1, 2), organisation(2, 5)])?.organisation_id).toBe(2);
         expect(defaultMergeTarget([organisation(3, 2), organisation(2, 2)])?.organisation_id).toBe(2);

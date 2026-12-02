@@ -4,6 +4,9 @@ import type { SearchFilter } from "@/shared/types/api";
 /** EDMO, the European Directory of Marine Organisations: the page of an organisation. */
 export const EDMO_REPORT_URL = "https://edmo.seadatanet.org/report/";
 
+/** The backend returns at most this many EDMO matches, taken in no particular order by EDMO. */
+export const EDMO_MAX_RESULTS = 200;
+
 /** An organisation of the referential (admin view), with its number of active users. */
 export interface AdminOrganisation {
     organisation_id: number;
@@ -79,7 +82,7 @@ export async function deleteOrganisation(organisationId: number): Promise<void> 
 
 /**
  * EDMO organisations whose name contains `name` (at least 3 characters), or the one with the
- * EDMO id typed. Empty when EDMO cannot be reached.
+ * EDMO id typed. At most EDMO_MAX_RESULTS; the backend answers 502 when EDMO cannot be reached.
  * Route: GET /organisations/edmo?name=
  */
 export async function searchEdmoOrganisations(name: string): Promise<EdmoOrganisation[]> {

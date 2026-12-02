@@ -8,12 +8,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
 import {
-    type AdminOrganisation, type EdmoOrganisation, EDMO_REPORT_URL,
+    type AdminOrganisation, type EdmoOrganisation, EDMO_MAX_RESULTS, EDMO_REPORT_URL,
     searchEdmoOrganisations, updateOrganisation,
 } from "../api/adminOrganisations.api";
 
 /** EDMO is searched from 3 characters, or with an EDMO id. */
 const isEdmoSearchable = (text: string) => /^\d+$/.test(text) || text.length >= 3;
+
+const EDMO_TRUNCATED_HINT =`Only ${EDMO_MAX_RESULTS} matches are shown: type more of the name, or the EDMO id.`;
 
 interface OrganisationEditDialogProps {
     /** The organisation edited; the dialog is open while it is set. */
@@ -55,6 +57,8 @@ export default function OrganisationEditDialog({ organisation, onClose, onSaved 
         queryFn: () => searchEdmoOrganisations(searched),
         enabled: organisation !== null && isEdmoSearchable(searched),
         staleTime: 10 * 60 * 1000,
+        // EDMO down answers after the backend's 5 s timeout: say so at once rather than after a retry
+        retry: false,
     });
 
     if (!organisation) return null;
@@ -82,6 +86,7 @@ export default function OrganisationEditDialog({ organisation, onClose, onSaved 
     };
 
     const options = edmoQuery.data ?? [];
+    const truncated = options.length >= EDMO_MAX_RESULTS;
     const noOptionsText = !isEdmoSearchable(edmoTyped.trim())
         ? "Type at least 3 characters, or an EDMO id"
         : edmoQuery.isError ? "EDMO cannot be searched now" : "No EDMO organisation found";
@@ -114,6 +119,8 @@ export default function OrganisationEditDialog({ organisation, onClose, onSaved 
                             }}
                             // The backend searches: no extra client-side filtering
                             filterOptions={(x) => x}
+                            // One group whose header says the list is cut: the open list hides the helper text
+                            groupBy={truncated ? () => EDMO_TRUNCATED_HINT : undefined}
                             isOptionEqualToValue={(option, value) => option.edmo_id === value.edmo_id}
                             getOptionLabel={(option) => option.name ? `${option.name} (EDMO ${option.edmo_id})` : `EDMO ${option.edmo_id}`}
                             loading={edmoQuery.isFetching}

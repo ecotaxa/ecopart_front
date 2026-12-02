@@ -5,7 +5,7 @@ import { server } from '@/test/msw/server';
 import { mergeOrganisations, searchEdmoOrganisations, searchOrganisations, updateOrganisation } from './adminOrganisations.api';
 
 describe('adminOrganisations API', () => {
-    it('searchOrganisations puts page/limit/sort_by in the query and the filters in the body', async () => {
+    it('TC-AP10: searchOrganisations puts page/limit/sort_by in the query and the filters in the body', async () => {
         let url: URL | null = null;
         let body: unknown;
         server.use(http.post('*/organisations/searches', async ({ request }) => {
@@ -23,7 +23,7 @@ describe('adminOrganisations API', () => {
         expect(body).toEqual(filters);
     });
 
-    it('updateOrganisation PATCHes only the fields given, null removing the EDMO id', async () => {
+    it('TC-AP11: updateOrganisation PATCHes only the fields given, null removing the EDMO id', async () => {
         let body: unknown;
         server.use(http.patch('*/organisations/:id', async ({ request }) => {
             body = await request.json();
@@ -34,7 +34,7 @@ describe('adminOrganisations API', () => {
         expect(body).toEqual({ organisation_edmo_id: null });
     });
 
-    it('mergeOrganisations POSTs the merged ids to the target', async () => {
+    it('TC-AP12: mergeOrganisations POSTs the merged ids to the target', async () => {
         let path = '';
         let body: unknown;
         server.use(http.post('*/organisations/:id/merge', async ({ request }) => {
@@ -48,7 +48,7 @@ describe('adminOrganisations API', () => {
         expect(body).toEqual({ organisation_ids: [5, 7] });
     });
 
-    it('searchEdmoOrganisations encodes the name', async () => {
+    it('TC-AP13: searchEdmoOrganisations encodes the name', async () => {
         let name: string | null = null;
         server.use(http.get('*/organisations/edmo', ({ request }) => {
             name = new URL(request.url).searchParams.get('name');

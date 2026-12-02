@@ -594,7 +594,7 @@ We follow a modular strategy to keep the suite DRY (*Don't Repeat Yourself*) and
 > **Convention:** every `it(...)` embeds a globally-unique `TC-…` id; accessibility rows are
 > tagged **♿**. Section letters run `A → Z`, then `AA`, `AB`, … The HTTP utility uses `TC-AC*`,
 > routing guards use `TC-AD*`, and the Admin tabs use `TC-AE*` (Tasks) / `TC-AF*` (Users) /
-> `TC-AG*` (Projects) / `TC-AH*` (Quick Access) / `TC-AU*` (Updates — tab, hook, store & banner)
+> `TC-AG*` (Projects) / `TC-AH*` (Quick Access) / `TC-AP*` (Organisations) / `TC-AU*` (Updates — tab, hook, store & banner)
 > / `TC-CU*` (Create user dialog).
 > The project access policy uses `TC-AL*` and the sample details access gates `TC-AM*`.
 
@@ -1232,6 +1232,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AF22** | `?project=` filters by the project's people | Project 41 has manager 10 and members 20, 30. | Open `/admin/users?project=41`. | • The user search filters `user_id IN [10, 20, 30]`.<br>• A "Members of project #41" chip is shown. |
 | **TC-AF23** | `?owner=` scopes by user id | — | Open `/admin/users?owner=11,22` (from the TASKS tab). | • The user search filters `user_id IN [11, 22]`.<br>• A "2 task owners" chip is shown. |
 | **TC-AF24** | Project counts of a long list | The "All" page size shows many users. | Render the tab. | The manager / member counts load 6 requests at a time, never more. |
+| **TC-AF25** | `?organisation=` scopes by organisation name | — | Open `/admin/users?organisation=["LOV","Sorbonne University"]` (from the ORGANISATIONS tab). | • The user search filters `organisation IN ["LOV", "Sorbonne University"]`.<br>• A "2 organisations" chip is shown. |
 
 ### Create user dialog (`CreateUserModal`)
 
@@ -1242,6 +1243,29 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-CU1** | Submit disabled until valid | The dialog is open. | Fill the form field by field. | The submit button stays disabled until the form is valid. |
 | **TC-CU2** | Create the user | `POST /users` succeeds. | Fill the form and submit. | `POST /users` is sent, then `onCreated` and `onClose` are called. |
 | **TC-CU3** | Server error | `POST /users` fails. | Submit a valid form. | The server error is shown and the dialog stays open. |
+
+### AP. Admin — Organisations Tab (`AdminOrganisationsTab`, `adminOrganisations.api`)
+
+*`features/admin/components/AdminOrganisationsTab.test.tsx` — hits `POST /organisations/searches` (list), `PATCH /organisations/:id` (edit dialog), `GET /organisations/edmo` (EDMO search), `POST /organisations/:id/merge` (merge dialog) and `DELETE /organisations/:id`. `adminOrganisations.api.test.ts` pins the request shapes against MSW; `organisationMerge.test.ts` and `userFilterParams.test.ts` cover the default merge target and the `?organisation=` parsing.*
+
+| ID | Title | Preconditions | Steps | Expected Result |
+| --- | --- | --- | --- | --- |
+| **TC-AP1** | List sorted by name, EDMO link | 2 organisations, one with EDMO id 4962. | Render the tab. | • The search is sorted by `asc(organisation_name)`.<br>• The EDMO id links to `https://edmo.seadatanet.org/report/4962`. |
+| **TC-AP2** | Without EDMO id only | The tab is loaded. | Switch **Without EDMO id only** on. | The search filters `organisation_edmo_id = null`. |
+| **TC-AP3** | Edit: EDMO search, EDMO name, save | `GET /organisations/edmo` finds EDMO 1279. | Click a row, search "villefranche", pick the EDMO entry, click **Use the EDMO name**, **Save**. | • `PATCH /organisations/:id` carries the EDMO name and id 1279.<br>• The dialog closes. |
+| **TC-AP4** | Name already used | `PATCH` answers 409 "Organisation name already used by another organisation". | Rename to an existing name and save. | The backend message is shown in the dialog. |
+| **TC-AP5** | Merge into the EDMO one by default | 2 organisations, one with an EDMO id. | Select both, click **MERGE**, confirm. | • The organisation with an EDMO id is kept by default and the users moved are counted.<br>• `POST /organisations/2/merge` carries `{ organisation_ids: [1] }`. |
+| **TC-AP6** | Delete after confirmation | An organisation without users; the confirm dialog is answered yes. | Select it, click **DELETE**. | `DELETE /organisations/1` is sent. |
+| **TC-AP7** | USERS of the selection | Organisation "LOV". | Select it, click **USERS**. | The app navigates to `/admin/users?organisation=["LOV"]`. |
+| **TC-AP8** | EDMO down | `GET /organisations/edmo` answers 502. | Type a name in the EDMO field. | "EDMO cannot be searched now" is shown, not "No EDMO organisation found". |
+| **TC-AP9** | EDMO search cut at 200 | The EDMO search answers 200 matches. | Type "university", then narrow it. | "Only 200 matches are shown: type more of the name, or the EDMO id." heads the list, and goes once fewer matches come back. |
+| **TC-AP10** *(API)* | `searchOrganisations` query + body split | MSW captures `POST /organisations/searches`. | Call with page/limit/sort_by and a filter array. | `page`/`limit`/`sort_by` are in the query; the filters are the body. |
+| **TC-AP11** *(API)* | `updateOrganisation` sends only the fields given | MSW captures `PATCH /organisations/:id`. | Call with `{ organisation_edmo_id: null }`. | The body is `{ organisation_edmo_id: null }`. |
+| **TC-AP12** *(API)* | `mergeOrganisations` | MSW captures `POST /organisations/:id/merge`. | Call `mergeOrganisations(2, [5, 7])`. | `POST /organisations/2/merge` carries `{ organisation_ids: [5, 7] }`. |
+| **TC-AP13** *(API)* | `searchEdmoOrganisations` encodes the name | MSW captures `GET /organisations/edmo`. | Call with "LOV & co". | The `name` query parameter is "LOV & co" and the matches are returned. |
+| **TC-AP14** | Default merge target | — | Call `defaultMergeTarget` on several lists. | The organisation with an EDMO id, else the one with most users, else the lowest id. |
+| **TC-AP15** | `?project=` / `?owner=` id parsing | — | Parse `"3, 1,x,-2,3"` and `null`. | `[3, 1]` and `[]`: invalid ids and duplicates dropped. |
+| **TC-AP16** | `?organisation=` parsing | — | Parse a JSON array with duplicates, blanks and a number, then non-arrays. | The distinct non-blank names (commas kept); anything else gives `[]`. |
 
 ### AG. Admin — Projects Tab (`AdminProjectsTab`)
 
@@ -1319,7 +1343,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 
 ### AJ. Admin — Page shell & routing (`AdminPage`)
 
-*The `/admin` console is a tabbed shell whose active panel is driven by the `:tabName` route param (linkable tabs, defaulting to QUICK ACCESS). Tests assert only the routing; the panels are covered in AE–AI and AU, with their endpoints stubbed here.*
+*The `/admin` console is a tabbed shell whose active panel is driven by the `:tabName` route param (linkable tabs, defaulting to QUICK ACCESS). Tests assert only the routing; the panels are covered in AE–AI, AP and AU, with their endpoints stubbed here.*
 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |

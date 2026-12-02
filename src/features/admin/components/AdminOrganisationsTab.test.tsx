@@ -59,7 +59,7 @@ describe('AdminOrganisationsTab', () => {
         vi.restoreAllMocks();
     });
 
-    it('lists the organisations sorted by name, with a link to the EDMO page', async () => {
+    it('TC-AP1: lists the organisations sorted by name, with a link to the EDMO page', async () => {
         mockSearch([LOV, SORBONNE]);
 
         renderTab();
@@ -69,7 +69,7 @@ describe('AdminOrganisationsTab', () => {
         await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.sort_by).toBe('asc(organisation_name)'));
     });
 
-    it('filters the organisations without EDMO id', async () => {
+    it('TC-AP2: filters the organisations without EDMO id', async () => {
         const user = userEvent.setup();
         mockSearch([LOV]);
 
@@ -82,7 +82,7 @@ describe('AdminOrganisationsTab', () => {
         ]));
     });
 
-    it('edits an organisation: EDMO search, EDMO name taken, then saved', async () => {
+    it('TC-AP3: edits an organisation: EDMO search, EDMO name taken, then saved', async () => {
         const user = userEvent.setup();
         mockSearch([LOV]);
         let patchBody: unknown;
@@ -114,7 +114,7 @@ describe('AdminOrganisationsTab', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
-    it('shows the backend refusal of a name already used', async () => {
+    it('TC-AP4: shows the backend refusal of a name already used', async () => {
         const user = userEvent.setup();
         mockSearch([LOV]);
         server.use(
@@ -133,7 +133,7 @@ describe('AdminOrganisationsTab', () => {
         expect(await within(dialog).findByText('Organisation name already used by another organisation')).toBeInTheDocument();
     });
 
-    it('merges the selected organisations into the one with an EDMO id by default', async () => {
+    it('TC-AP5: merges the selected organisations into the one with an EDMO id by default', async () => {
         const user = userEvent.setup();
         mockSearch([LOV, SORBONNE]);
         let merge: { target: string; body: unknown } | null = null;
@@ -158,7 +158,7 @@ describe('AdminOrganisationsTab', () => {
         await waitFor(() => expect(merge).toEqual({ target: '2', body: { organisation_ids: [1] } }));
     });
 
-    it('deletes the selected organisations after confirmation', async () => {
+    it('TC-AP6: deletes the selected organisations after confirmation', async () => {
         const user = userEvent.setup();
         mockSearch([makeOrganisation({ user_count: 0 })]);
         const deleted: string[] = [];
@@ -176,7 +176,7 @@ describe('AdminOrganisationsTab', () => {
         await waitFor(() => expect(deleted).toEqual(['1']));
     });
 
-    it('opens the users of the selected organisations', async () => {
+    it('TC-AP7: opens the users of the selected organisations', async () => {
         const user = userEvent.setup();
         mockSearch([LOV]);
 
@@ -187,5 +187,45 @@ describe('AdminOrganisationsTab', () => {
 
         const location = decodeURIComponent(screen.getByTestId('location').textContent ?? '');
         expect(location).toBe('/admin/users?organisation=["LOV"]');
+    });
+
+    it('TC-AP8: says EDMO cannot be searched when the backend cannot reach it', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+        server.use(
+            http.get('*/organisations/edmo', () =>
+                HttpResponse.json({ errors: ['EDMO cannot be reached'] }, { status: 502 })),
+        );
+
+        renderTab();
+        await user.click(await screen.findByText('LOV'));
+        const dialog = await screen.findByRole('dialog');
+        await user.type(within(dialog).getByLabelText('EDMO organisation'), 'villefranche');
+
+        expect(await screen.findByText('EDMO cannot be searched now')).toBeInTheDocument();
+        expect(screen.queryByText('No EDMO organisation found')).not.toBeInTheDocument();
+    });
+
+    it('TC-AP9: tells the admin to narrow an EDMO search that hit the 200 matches limit', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+        const universities = Array.from({ length: 200 }, (_, i) => ({ edmo_id: 1000 + i, name: `University ${i}` }));
+        server.use(http.get('*/organisations/edmo', ({ request }) => {
+            const name = new URL(request.url).searchParams.get('name');
+            return HttpResponse.json(name === 'university' ? universities : universities.slice(0, 2));
+        }));
+
+        renderTab();
+        await user.click(await screen.findByText('LOV'));
+        const dialog = await screen.findByRole('dialog');
+        const input = within(dialog).getByLabelText('EDMO organisation');
+        await user.type(input, 'university');
+
+        const hint = 'Only 200 matches are shown: type more of the name, or the EDMO id.';
+        expect(await screen.findByText(hint)).toBeInTheDocument();
+
+        await user.type(input, ' 1');
+        expect(await screen.findByText('University 1 (EDMO 1001)')).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByText(hint)).not.toBeInTheDocument());
     });
 });
