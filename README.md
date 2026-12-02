@@ -77,7 +77,9 @@ The project uses a **feature-based (vertical slice) architecture**.
 ```txt
 src/
 ├─ app/                # Application infrastructure
-├─ features/           # Business features (vertical slices)
+├─ config/             # api.ts: API_BASE_URL, read from the environment
+├─ features/           # Business features (vertical slices): about, admin, auth, errors,
+│                      #   explore, home, notifications, projects, userProfile
 ├─ shared/             # Truly reusable code
 ├─ theme/              # Design system & MUI theme
 ├─ main.tsx            # Application entry point
@@ -235,21 +237,33 @@ shared/
 ├─ api/
 │  ├─ http.ts            # fetch wrapper: cookie session, 401 → refresh → retry, 204-safe
 │  ├─ queryClient.ts     # the app-wide React Query client
-│  └─ referenceData.api.ts
+│  ├─ ecotaxa.api.ts     # EcoTaxa instances and accounts: link, refresh, unlink, manageable projects
+│  ├─ referenceData.api.ts
+│  └─ referenceData.hooks.ts
 ├─ components/
 │  ├─ ConfirmDialog.tsx  # ConfirmDialogHost — the one confirmation dialog of the app
-│  ├─ SectionCard.tsx, InfoTooltip.tsx, StatCard.tsx, PasswordInput.tsx, map/, …
+│  ├─ PageSelectAllCheckbox.tsx, pageSelectionColumn.tsx  # Import tab: "select all" = the current page
+│  ├─ countColumn.tsx    # numeric count columns of the grids
+│  ├─ PrivacyStatusInfo.tsx  # the ⓘ defining the four privacy statuses
+│  ├─ PopupLinks.tsx     # sample / project links of the map and graph popups
+│  ├─ SectionCard.tsx, InfoTooltip.tsx, StatCard.tsx, PasswordInput.tsx, map/ (PolarMap), …
 ├─ confirm/
 │  └─ confirm.store.ts   # confirmDialog(options): Promise<boolean>
 ├─ hooks/
-│  ├─ useServerTable.ts  # search + pagination + selection + bulk actions for every DataGrid screen
-│  └─ useDebounce.ts
+│  ├─ useServerTable.ts  # search + pagination + sort + filters + selection + bulk actions for every DataGrid screen
+│  ├─ useServerGridModels.ts  # column sort / filter menus → backend sort_by / filters (ServerFields)
+│  ├─ useDebounce.ts, useElementSize.ts, useLeaveSignal.ts
+├─ layout/
+│  └─ pageLayout.ts      # page container and header styles (side margins)
 ├─ utils/
 │  ├─ errorMessage.ts    # extractErrorMessage(error, fallback)
-│  ├─ pageSizeOptions.ts
+│  ├─ concurrency.ts     # allSettledWithConcurrency(items, limit, task)
+│  ├─ safeHttpUrl.ts     # only http(s) URLs reach window.open / href
+│  ├─ chartColors.ts, pageSizeOptions.ts, redirectPath.ts
 │  └─ validation/
 └─ types/
-   └─ api.ts             # SearchFilter, SearchInfo (the backend search contract)
+   ├─ api.ts             # SearchFilter, SearchInfo (the backend search contract)
+   └─ apiError.ts
 ```
 
 ### The HTTP helper (`shared/api/http.ts`)
@@ -272,10 +286,20 @@ The session lives in httpOnly cookies set by the backend; nothing is stored in
 
 Every DataGrid screen (projects, tasks, admin users / projects / tasks) is a thin
 wrapper around `useServerTable`, which owns the debounced attribute search, the
-pagination model, the checkbox selection, the fetch itself (React Query: cached,
+pagination model, the column sort and filters, the checkbox selection, the fetch itself (React Query: cached,
 deduplicated, immune to out-of-order responses) and the *confirm → run →
 report → refetch* flow of bulk actions (`runBulkAction`). Feature hooks only
-provide `fetchPage`, the searchable attributes and the actions.
+provide `fetchPage`, the searchable attributes, the `serverFields` and the actions.
+
+A grid only holds the current page, so sorting or filtering it in the browser would
+be wrong. `serverFields` says, per column, which backend field(s) it sorts and
+filters on (`useServerGridModels` turns the MUI models into `sort_by` and `filters`);
+a column left out loses its sort and filter menus. The column sort comes before the
+grid's `defaultSort`, which breaks the ties; any sort or filter change returns to the
+first page. The project Data tab, which keeps its own paging per sample list, uses
+`useServerGridModels` directly. Every grid offers an **All** page size
+(`pageSizeOptions`); on the Import tab, the header checkbox of the importable
+sample grids selects the current page only (`PageSelectAllCheckbox`).
 
 ### Confirmations (`shared/confirm`)
 
@@ -287,7 +311,7 @@ Destructive actions call `await confirmDialog({ title, message, confirmLabel })`
 ### Why
 
 * One place to manage the session, errors and empty bodies
-* One table behaviour for eight grids instead of eight copies
+* One table behaviour for every grid instead of one copy per grid
 
 ---
 
@@ -496,17 +520,17 @@ The **test** runner (label `ecopart-test`) lives on a different machine and was 
 
 ## 🔮 Future Improvements (Planned)
 * techno/architecture :
-  * Backend aggregates for the per-row counts (`nbr_sample` and `nbr_ctd_sample` in the project search,
-    manager/member counts in the user search) — the front currently derives them
-    with one or two requests per row (`enrichProjectsWithSampleCounts`, `useAdminUsersTable`)
+  * Backend aggregates for the manager / member counts of the admin user list — the
+    front still derives them with two requests per user (`useAdminUsersTable`, 6
+    requests in flight at most). The project sample totals (`nbr_sample`,
+    `nbr_ctd_sample`) already come with the project search.
   * One documented response shape per backend endpoint, so the defensive
     normalisers in `projects.api.ts` can go
   * Automated accessibility checks (axe) on top of the keyboard-navigation tests
   * E2E tests (Playwright)
 * features to come:
-  * explore data: the Explore page UI is built, but `useExploreData` returns an empty
-    selection until the backend explore endpoints exist
   * export: the Explore page's **Export selection** button has no action yet
+  * the EcoTaxa graph of time series on the Explore page (shown as "coming soon")
 
 ---
 
@@ -528,10 +552,12 @@ The structure forces good decisions and prevents common React project decay.
 This section documents the testing architecture, tooling, and the full catalogue of
 test cases that guard the application.
 
-> **Suite at a glance:** **600+ tests** across **80+ files** (Vitest).
-> Every functional test embeds its `TC-…` id in the test title, so a scenario in this
-> table maps 1:1 to a runnable test (`vitest -t "TC-A3"`). The Explore tests are the
-> exception: they carry no id yet and are listed by title (run them by file).
+> **Suite at a glance:** **700+ tests** across **100+ files** (Vitest).
+> Most functional tests embed their `TC-…` id in the test title, so a scenario in this
+> table maps to a runnable test (`vitest -t "TC-A3"`). The Explore tests and the shared
+> grid / EcoTaxa helpers (section AO) are the exception: they carry no id yet and are
+> listed by title (run them by file). A few ids are used twice in different files
+> (e.g. `TC-F9`, `TC-H9`, `TC-S11`); the rows below say which file each one is in.
 
 ## 🛠 Testing Tech Stack
 
@@ -568,7 +594,8 @@ We follow a modular strategy to keep the suite DRY (*Don't Repeat Yourself*) and
 > **Convention:** every `it(...)` embeds a globally-unique `TC-…` id; accessibility rows are
 > tagged **♿**. Section letters run `A → Z`, then `AA`, `AB`, … The HTTP utility uses `TC-AC*`,
 > routing guards use `TC-AD*`, and the Admin tabs use `TC-AE*` (Tasks) / `TC-AF*` (Users) /
-> `TC-AG*` (Projects) / `TC-AH*` (Quick Access) / `TC-AU*` (Updates — tab, hook, store & banner).
+> `TC-AG*` (Projects) / `TC-AH*` (Quick Access) / `TC-AU*` (Updates — tab, hook, store & banner)
+> / `TC-CU*` (Create user dialog).
 > The project access policy uses `TC-AL*` and the sample details access gates `TC-AM*`.
 
 ---
@@ -644,7 +671,12 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-E8** | Delete account (API error) | The backend returns HTTP 500. | Click **DELETE**, then confirm within the dialog. | • The dialog closes.<br>• An error message is displayed on the page.<br>• No redirection occurs. |
 | **TC-E9** | Delete account (success) | User is authenticated. | Click **DELETE**, then confirm within the dialog. | • The API is called.<br>• The local session is cleared.<br>• The user is redirected to `/login`. |
 | **TC-E10** | Admin navigation | User is authenticated and `is_admin` is `true`. | Click the **ADMIN DASHBOARD** button. | The user is successfully routed to `/admin`. |
+| **TC-E9b** | Delete account behind the real route guards | User is authenticated; the real `ProtectedRoute` / `PublicOnlyRoute` are mounted. | Delete the account and confirm. | Clearing the session does not bounce the user elsewhere: the app lands on `/login` with the success message. |
+| **TC-E9c** | Double click on the confirmation | User is authenticated. | Click **DELETE**, then double-click the confirm button. | A single `DELETE` request is sent. |
 | **TC-E11** | Transfer-access note before delete | User is on the settings page. | Open the delete-account flow. | The note to transfer project access before deleting the account is shown. |
+| **TC-E20** | Admin edits another user | Logged in as an admin. | Open `/settings/:id` for another user, edit and save. | The other user's profile is loaded and the update targets that user. |
+| **TC-E21** | Non-admin cannot target another user | Logged in as a user who is not an admin. | Open `/settings/:id` with someone else's id. | The user is redirected to their own settings. |
+| **TC-E22** | Switching account starts clean | An admin views one user's settings. | Navigate to another user's settings. | The page starts from that user's data, nothing of the previous page is kept. |
 | ♿ **TC-E12** | Keyboard navigation | User is on the settings page. | Navigate completely through the form using Tab. | • Focus jumps sequentially through tabs, inputs and interactive buttons.<br>• It avoids naturally-disabled items (like the CHANGE password button before input). |
 
 ### F. User Profile (Settings) — EcoTaxa Link
@@ -661,7 +693,11 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-F6** | Unlink account (success) | User is viewing the list of linked accounts. | Click the logout icon, then **Disconnect** in the dialog. | • The API (DELETE) is called.<br>• The account disappears from the list. |
 | **TC-F7** | EcoTaxa form cancel behaviour | User is on the EcoTaxa form view (no account linked, or "Connect another"). | Type credentials and click **Cancel and go back to list**. | • The user returns to the list view.<br>• No API call is sent.<br>• The form state is reset upon reopening. |
 | ♿ **TC-F8** | Keyboard navigation — accounts list | User is authenticated with linked accounts. | Navigate the linked-accounts list using Tab. | The linked-accounts list is fully navigable by keyboard. |
-| ♿ **TC-F9** | Keyboard navigation — login form | User is on the EcoTaxa login form. | Navigate the form using Tab. | The EcoTaxa login form is fully navigable by keyboard. |
+| ♿ **TC-F9** *(a11y)* | Keyboard navigation — login form | User is on the EcoTaxa login form. | Navigate the form using Tab. | The EcoTaxa login form is fully navigable by keyboard. |
+| **TC-F9** *(page)* | Reconnect an expired account | A linked account is shown as **Expired**. | Click **Reconnect**. | • `POST /users/:userId/ecotaxa_account/:accountId/refresh` renews the session through the backend; no password form, no unlink.<br>• The account shows "… days left" instead of "Expired". |
+| **TC-F10** | Reconnect when the session cannot be renewed | The refresh answers 409 ("Ecotaxa account session expired"). | Click **Reconnect** on the expired account. | Falls back to the former flow: the account is unlinked and the "Log in to EcoTaxa" form is shown. |
+| **TC-F11** | Refresh a valid account | A valid account with "2 days left". | Click **Refresh** (no **Reconnect** on a valid account). | The refresh endpoint is called and the account shows a full session ("10 days left"). |
+| **TC-F12** | Refresh refused on a valid account | The refresh answers 409. | Click **Refresh**. | The account stays linked; a message says it "cannot be renewed without the password"; no login form. |
 
 ### G. Projects List (Projects Page)
 
@@ -671,16 +707,18 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | --- | --- | --- | --- | --- |
 | **TC-G1** | Initial data loading | User is authenticated; the API returns a list of projects. | Navigate to `/projects`. | • The DataGrid renders the mocked projects (e.g. "Test Project 1").<br>• The total row count is visible. |
 | **TC-G2** | Error handling (API failure) | The API returns HTTP 500 for `POST /projects/searches`. | Navigate to `/projects`. | An error Alert is displayed above the empty table. |
-| **TC-G3** | Filtering & searching (UI state) | User is on the projects page. | Type in the search box, change the search attribute, select a filter from the menu. | The UI updates to reflect the active filters (e.g. the filter button changes label). *(Payload validation is done in the hook/backend unit tests; here we focus on UI responsiveness.)* |
+| **TC-G3** | Filtering & searching, Validated QC scope | User is on the projects page. | Type in the search box, open the scope menu and pick **Validated QC**. | • The filter button reads "Filter: Validated".<br>• The search carries `qc_state = ok`: the projects whose STATS tab raises no warning. |
 | **TC-G4** | Row selection & Explore navigation | The table contains at least one project. | Check the checkbox for a project, then click **EXPLORE SELECTION**. | • The selection bar appears showing "1 items selected".<br>• The user navigates to `/explore?projects=ID`. |
+| **TC-G4b** | Delete a managed project | The user manages the selected project; the confirm dialog is answered yes. | Select the row, click **DELETE**. | The project is deleted (its deletion task followed to DONE) and the list is refreshed. |
+| **TC-G4c** | DELETE disabled for a member | The user is only a member of the selected project. | Select the row. | **DELETE** stays disabled. |
+| **TC-G4d** | Failed deletion task | The deletion task ends in error. | Delete a selected managed project. | The failure is reported and the project stays selected for a retry. |
 | **TC-G5** | Row-click navigation | The table contains at least one project. | Click a project row (not the checkbox). | The user navigates to `/projects/ID`. |
 | **TC-G6** | Pagination & query sync | The backend has more than one page of projects. | Click next page in the DataGrid pagination. | • A new search request is sent with the updated page parameter.<br>• New rows are rendered.<br>• Selection/filter state remains consistent. |
 | **TC-G8** | Privacy & privilege columns | The search returns projects with `privacy_status` `open` / `visible` / none, managed, joined, and neither by the user. | Navigate to `/projects`. | • A **Privacy** column shows the chips "Open", "Visible" and "Private" (a missing status reads as private); its header carries the privacy info point (TC-AL9).<br>• The **Privilege** chip comes from `getProjectRole`: "Manager", "Member", nothing for a plain user. |
 | **TC-G8b** | Admin privilege | Logged in as an admin; a project managed by someone else. | Select its row. | • The Privilege chip reads "Admin".<br>• **DELETE** is enabled (admins may delete any project). |
 | **TC-G9** | "All projects" scope | User is on `/projects` (default scope "All My Projects"). | Open the filter menu and pick **All projects**. | • The first search carries `for_managing = true`; after the switch a search is sent without any filter.<br>• The button reads "All projects" and the header text becomes "Every project; data access depends on the privacy status and your privilege". |
 | **TC-G10** | Privacy filter on every scope | User is on `/projects`. | Pick **Open** in the **Privacy** select, switch to **All projects**, then pick **Any**. | • The options read Any, Private, Visible, Public, Open.<br>• The search carries `for_managing = true` and `privacy_status = open`; after the scope switch only `privacy_status = open`; with **Any** no filter at all. |
-| **TC-G11** | QC state column | The search returns three projects; `POST /projects/qc-states` answers `ok`, `warning` (2 warnings) and `empty`. | Navigate to `/projects`, hover the warning cell. | • One `POST /projects/qc-states` carries the ids of the page.<br>• **QC state** shows a green check ("No QC warning"), "2 warnings" and "-".<br>• The tooltip lists the warnings worded as on the STATS tab ("Missing 2 CTD files", "Classification uncompleted"). |
-| **TC-G12** | QC state actions and the Validated QC scope | As TC-G11; the user picks **Validated QC** in the scope menu. | Click the "2 warnings" cell; open the scope menu and pick **Validated QC**. | • The warning cell links to `/projects/202/stats`, its tooltip says to open the STATS tab.<br>• The search carries `qc_state = ok`: the projects whose STATS tab raises no warning. |
+| **TC-G11** | QC state column | The search returns three projects; `POST /projects/qc-states` answers `ok`, `warning` (2 warnings) and `empty`. | Navigate to `/projects`, hover the warning cell. | • One `POST /projects/qc-states` carries the ids of the page.<br>• **QC state** shows a green check ("No QC warning"), "2 warnings" (a link to `/projects/202/stats`) and "-".<br>• The tooltip lists the warnings worded as on the STATS tab ("Missing 2 CTD files", "Classification uncompleted"). |
 | ♿ **TC-G7** | Keyboard navigation (basic structure) | The page is loaded. | Use the Tab key. | Focus moves logically through the Search input, Attribute select, Privacy select, Filter button, **NEW PROJECT** button, and into the DataGrid. |
 
 ### H. Project Creation (New Project Page)
@@ -699,7 +737,8 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-H7** | Metadata people deduplication in Privileges | The current user is present in Privileges; the metadata contains duplicate IDs and the current-user ID. | Click **Load metadata**. | • No duplicates are created.<br>• New valid IDs are added as Member.<br>• The current user remains unique. |
 | **TC-H8** | Wait for active users | The active-users list is still loading when metadata is loaded. | Trigger **Load metadata** before the active users resolve. | Metadata privileges are appended only after the active-users list has loaded. |
 | **TC-H8b** | Submission loading state | Valid data; the create API request is in flight. | Submit the creation form. | The **CREATE** button shows a loader and is disabled during submission. |
-| ♿ **TC-H9** | Root-folder modal keyboard accessibility | The New Project page is loaded. | Navigate the tree and confirm a folder using only Tab, Enter and Escape. | • Focus is trapped in the modal.<br>• Escape closes it.<br>• The selection is applied to `rootFolderPath`.<br>• The focus order is logical. |
+| **TC-H9** *(page)* | Linking and creating exclude each other | An EcoTaxa account is picked; its manageable projects are listed. | Pick an EcoTaxa project in the picker. | *Create a new EcoTaxa project* is turned off. |
+| ♿ **TC-H9** *(a11y)* | Root-folder modal keyboard accessibility | The New Project page is loaded. | Navigate the tree and confirm a folder using only Tab, Enter and Escape. | • Focus is trapped in the modal.<br>• Escape closes it.<br>• The selection is applied to `rootFolderPath`.<br>• The focus order is logical. |
 | ♿ **TC-H10** | Keyboard navigation (form) | User is on `/new-project`. | Use the Tab key. | Focus moves logically through the input fields of the different sections. |
 
 ### I. Project Details Page (`/projects/:id`)
@@ -711,11 +750,13 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-I1** | Invalid ID handling | None. | Navigate to `/projects/not-a-number`. | The page renders the "Invalid Project ID" error message instead of the main layout. |
 | **TC-I2** | Initial render (default tab) | User is authenticated, with no privilege on project 101 (title "Test Project"). | Navigate to `/projects/101`. | • The header renders the project title ("Test Project").<br>• The METADATA tab is selected by default (`aria-selected=true`) and its content is visible (the *Project acronym* field). |
 | **TC-I3** | Tab switching | User manages project 101 and is on `/projects/101`. | Click the SECURITY tab, then the STATS tab. | • The METADATA content unmounts.<br>• The SECURITY content mounts (verified by "Data privacy delays").<br>• STATS shows the import and EcoTaxa link cards. |
+| **TC-I3c** | Stats tab call-to-actions | A manager on an empty project, STATS tab. | Click **IMPORT DATA**; back on STATS, click **LINK PROJECT**. | • **IMPORT DATA** selects the IMPORT tab.<br>• **LINK PROJECT** selects the METADATA tab (EcoTaxa link anchor). |
 | **TC-I3b** | Deep-link a tab via URL | User is a member of the project; the URL includes a tab name. | Navigate to the details URL with the Backup tab name. | The Backup tab opens directly. |
 | **TC-I4** | Explore navigation | User is on `/projects/101`. | Click the **EXPLORE** button. | The app navigates to `/explore?projects=101`. |
 | **TC-I5** | API error handling | A valid project ID is in the URL; the project search answers 500. | Navigate to the page and wait for load. | • A page-level error "Failed to load project details. (message)" replaces the header and the tabs (no tab is rendered).<br>• A **BACK TO PROJECTS** button is offered. |
 | **TC-I6** | Open tab via navigation state | User is a member of the project; `activeTab` (legacy index 3) is provided in the navigation state. | Navigate to the details page with that state. | The Import tab opens. |
 | ♿ **TC-I7** | Keyboard navigation (tabs) | A project member is on `/projects/101`. | Use Tab and Arrow keys to navigate the MUI `<Tabs>` component. | Focus moves logically through the tabs (METADATA, DATA, IMPORT), demonstrating proper ARIA roles and keyboard support. |
+| **TC-I8** | Delete then back to the list | A manager; the confirm dialog is answered yes; the deletion task reads DONE. | Click **DELETE**. | `DELETE /projects/101/` is sent, its task followed, and the app returns to the project list. |
 | **TC-I9** | Tabs per role and privacy | Logged in as a user, member, manager or admin of project 101, whose `privacy_status` varies. | Navigate to `/projects/101`. | • user on private: STATS, METADATA.<br>• user on visible / open: STATS, METADATA, DATA.<br>• member: every tab but SECURITY.<br>• manager, admin: all eight tabs.<br>• **DELETE** is offered to managers and admins only. |
 | **TC-I10** | Privacy chip | Any role; the payload carries `privacy_status`. | Navigate to `/projects/101`. | A chip next to the title shows the status as sent by the backend ("Private", "Visible", "Public", "Open"), followed by the privacy info point (TC-AL9); the front never recomputes it. |
 | **TC-I11** | Deep link to a hidden tab | A user on a private project. | Open `/projects/101/security`, `/projects/101/data`, or pass `activeTab` 3 / `"backup"` in the navigation state. | METADATA is selected and rendered instead. |
@@ -743,6 +784,8 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-S8** | Polling while partial | The hook gets a partial answer, then a complete one. | Render `useProjectStats(101)`, advance the poll interval twice. | A second request is made after `PROJECT_STATS_POLL_MS`; none once the answer is complete. |
 | **TC-S9** | API client | MSW serves the route. | Call `fetchProjectStats(77)`. | `GET /projects/77/stats` is read; a 404 surfaces as not found; the query key sits under the projects root. |
 | **TC-S10** | Warning actions | The backend answers the mockup project; the EcoTaxa project page is known. | Render the tab. | Every warning is a link to the tab where to act (BACKUP, IMPORT, DATA, METADATA); *classification uncompleted* opens the EcoTaxa project in a new tab. |
+| **TC-S11** *(stats)* | Map popups link to the sample | The user may see the figures. | Click a sample on the map. | The popup links to the sample page. |
+| **TC-S11b** *(stats)* | No sample link without figures | The user may not see the figures. | Click a sample on the map. | The popup carries no sample link. |
 
 ### J. Project Metadata Tab (`ProjectMetadataTab`)
 
@@ -762,6 +805,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-J9** | No root folder in the payload | The backend omits `root_folder_path` (user without privilege); the project is not linked. | Render the tab read-only. | • The *Root folder path* field is not rendered.<br>• "This project is not linked to an EcoTaxa project." replaces the link fields. |
 | **TC-J10** | Editing a field clears its inline error | The loaded project has an empty acronym. | Click **SAVE**, then type an acronym. | • After the save the acronym field is invalid with "Project acronym is required".<br>• Once edited, the field is valid again and the message is gone. |
 | **TC-J11** | Quality check options | The project is loaded with `filtered_project` true and `time_duration_check` false. | Toggle **Filtered project** and **Time duration check**, click **SAVE**. | • The switches reflect the project.<br>• The PATCH carries `filtered_project: false` and `time_duration_check: true`. |
+| **TC-J12** | Unsafe EcoTaxa instance URL | The linked project's instance URL is not http(s) (e.g. `javascript:`). | Render the tab. | No action opens the EcoTaxa project (the URL never reaches `window.open`). |
 | **TC-J13** | Clearing the depth offset | The project is loaded with `override_depth_offset: 1.2`. | Clear **Override depth offset (m)**, leave the field, click **SAVE**. | • The field shows `1.2`, then stays empty after leaving it.<br>• The PATCH carries `override_depth_offset: null` (each sample keeps its own offset). |
 | **TC-J14** | No project offset | The project is loaded with `override_depth_offset: null`. | Render the tab. | **Override depth offset (m)** is empty (not 0). |
 
@@ -795,6 +839,11 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-L5** | API error mapping | The backend (MSW) is simulated to return a 400 with the message "Invalid manager assigned". | Fill the form to pass frontend validation and call `handleSubmit`. | The backend error is intercepted and mapped specifically onto `errors.privilegesManager`. |
 | **TC-L6** | `handleLoadMetadata` locks the loaded title | The hook is initialized with a valid root folder path. | Call `handleLoadMetadata()`. | The `lockedTitlePrefix` property and the title value automatically take the extracted folder name. |
 | **TC-L7** | Quality check options default | The hook is initialized. | Read `values.importSettings`. | `filteredProject` is false and `timeDurationCheck` is true, as the backend defaults. |
+| **TC-L8** | Re-check people the metadata did not resolve | The import-folder metadata misses a person's account. | Call `handleLoadMetadata()`. | The front checks that person's email again against the EcoPart accounts. |
+| **TC-L9** | Per-person "checking" flag | Several people are listed; one email is malformed. | Type emails. | Only the person whose email is actually being looked up is reported as checking. |
+| **TC-L10** | Cleared email stops the lookup | An email lookup is in flight. | Clear the email. | No spinner is left behind for that person. |
+| **TC-L11** | Linking an existing EcoTaxa project needs its ID | An EcoTaxa account is picked, *create a new EcoTaxa project* is off. | Call `handleSubmit` without a valid project ID. | Validation asks for a valid EcoTaxa project ID. |
+| **TC-L12** | The picked EcoTaxa project is linked | An EcoTaxa account and an existing EcoTaxa project ID are set. | Call `handleSubmit`. | The POST carries that EcoTaxa project ID and does not ask for a new EcoTaxa project. |
 | **TC-L13** | Depth offset follows the instrument | The hook is initialized. | Pick UVP5HD, then UVP6LP; set 0.5 and pick UVP5Z; clear it and change the serial number. | • Empty at start, 1.2 for the UVP5, empty again for the UVP6.<br>• Once set by the user, the offset no longer follows the instrument. |
 | **TC-L14** | Empty depth offset sent as null | A valid form whose offset is empty. | Call `handleSubmit`. | The POST carries `override_depth_offset: null`. |
 
@@ -820,8 +869,11 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-N1c** | REMOVE FROM IMPORT (hook) | A working set of previewed samples exists. | Remove one sample from the working set. | The sample is dropped from the working set. |
 | **TC-N1d** | Partial importability (hook) | Some samples are importable and one is not. | Preview the batch. | • The good samples are previewed.<br>• The bad one stays removable. |
 | **TC-N2** | Select all UVP samples | `getImportableRawSamples` returns 3 samples; the table is displayed. | Check the "Select All" box in the "New UVP samples" DataGrid header. | • The selection bar shows "3 items selected".<br>• The **IMPORT SELECTION** button switches from disabled to enabled.<br>• The local `selectedRawSamples` state contains the 3 IDs. |
+| **TC-N2b** | Select all = current page | More importable UVP samples than one page. | Check the header checkbox of "New UVP samples". | Only the samples of the current page are selected. |
 | **TC-N3a** | QC modal cards | Previewed samples exist. | Open the QC modal. | The QC modal renders one card per previewed sample, each with remove + footer actions. |
 | **TC-N3b** | Partial importability (UI) | One sample is not importable. | Open the QC modal. | A removable error card is shown and import is blocked. |
+| **TC-N3c** | Graphs must be scrolled before import | The QC modal is open with several samples. | Try to import, then scroll the modal to the bottom. | • **IMPORT & VALIDATE** and **IMPORT & PENDING** stay disabled, with "Scroll down through every graph…"; **CANCEL IMPORT** stays enabled.<br>• Once scrolled to the bottom, the imports are enabled. |
+| **TC-N3d** | Catch-all preview failure explained | The preview answers the backend catch-all "Cannot preview sample QC graphs". | Open the QC modal. | • "QC graphs unavailable" with the likely cause (missing or unreadable raw particle data, `_Particule.zip`) instead of the raw message.<br>• **IMPORT & PENDING** stays possible, **IMPORT & VALIDATE** does not. |
 | **TC-N3** | EcoTaxa empty-state rendering | `getImportableEcoTaxaSamples` returns an empty array `[]`. | Navigate to the "New EcoTaxa samples" section of the Import tab. | • The DataGrid is not rendered.<br>• Instead, the fallback div shows "0 samples found." with a dashed border. |
 | **TC-N6** | Imports selected raw samples & clears state on success (hook) | Hook APIs mocked; the project is loaded; `getImportableRawSamples` contains at least `raw-1`. | Init the hook, `setSelectedRawSamples` to include `raw-1`, `handlePreImportRawSamples(false)` (opens the QC modal), then `confirmAndExecuteRawImport()`. | • `importRawSamples(77, { samples: ['raw-1'], validated_samples: [], backup_project: false, backup_project_skip_already_imported: true })` is called.<br>• `selectedRawSamples.ids` resets to 0.<br>• `isImporting` returns to false. |
 | **TC-N7** | Maps EcoTaxa `sample_id` to `sample_name` & clears importing on error (hook) | `getImportableEcoTaxaSamples` returns samples with `sample_id` and `sample_name`; `importEcoTaxaSamples` is mocked to reject. | Init the hook, `setSelectedEcoTaxaSamples` to include ID 2, then call `handleImportEcoTaxaSamples(false)`. | • `importEcoTaxaSamples` is called with the mapped names (e.g. `samples: ['eco-2']`).<br>• After the failure `isImporting` is false, the selection stays (`ids size = 1`) and the snackbar is open with `severity: 'error'`. |
@@ -847,6 +899,8 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-O7** | `handleStartExport` calls API & clears `isExporting` (hook) | The project is loaded; `exportProjectBackup` mocked and resolved. | Call `handleStartExport()` from the hook. | • `exportProjectBackup(77, …)` is called.<br>• `isExporting` returns to false after resolution. |
 | **TC-O8** | `handleStartBackup` follows the task then refreshes `lastBackupDate` (hook) | `getLastBackupDate` is initially null; `getOneTask` reports RUNNING then DONE; `runProjectBackup` mocked. | Call `handleStartBackup()`. | • `runProjectBackup` is called; `isBackingUp` is false right after the launch and `runningBackupTaskId` is 99.<br>• `lastBackupDate` stays null until the task is DONE, then takes the server-reported date (`getOneTask` polled twice).<br>• `runningBackupTaskId` is null at the end. |
 | **TC-O9** | A failed backup task never updates the date (hook) | `getOneTask` reports ERROR. | Call `handleStartBackup()`. | • `lastBackupDate` stays null and `getLastBackupDate` is only called by the initial load.<br>• An error snackbar is shown. |
+| **TC-O10** | Cancelled backup task (hook) | `getOneTask` reports the backup task as cancelled. | Call `handleStartBackup()`. | The follow-up stops with a warning; `lastBackupDate` is unchanged. |
+| **TC-O11** | Backup refused: another backup running (hook) | `runProjectBackup` answers 409. | Call `handleStartBackup()`. | The server message is shown and no task is followed. |
 | ♿ **TC-O4** | Switch toggles (a11y) | The user navigates the Backup tab by keyboard. | Tab to the "Export also on FTP" and "Skip already imported" switches, then press Space. | • The switch state toggles correctly.<br>• The screen reader explicitly reads the "Checked"/"Not checked" state, correctly associating the `<label>` with the `<input type="checkbox">`. |
 | ♿ **TC-O5** | Disabled read-only field contrast | The user views the "Backup of the raw project" section. | Inspect the disabled "Backup from root folder path" TextField. | Although disabled, the text stays legible thanks to the CSS override (`WebkitTextFillColor: 'rgba(0,0,0,0.6) !important'`), meeting the minimum WCAG AA contrast to prevent grey data from becoming invisible. |
 
@@ -857,6 +911,8 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
 | **TC-P1** | Server-side pagination (UVP samples) | The API returns a total of 45 rows for UVP samples (`totalUvpRows = 45`). | Click the "Next page" button in the UVP DataGrid footer. | • `uvpPaginationModel` moves to page 1 (index 1).<br>• A new `searchProjectSamples` call fires with `{ page: 2, limit: 10 }`.<br>• A loading spinner appears briefly, then the new data displays. |
+| **TC-P1b** | UVP sample name links to its page | UVP samples are loaded. | Inspect the sample name cell. | Each name links to its sample page. |
+| **TC-P2b** | Deleting the last row of the last page | The last UVP page holds one sample. | Delete it. | The grid goes back to the previous page. |
 | **TC-P2** | Delete UVP samples flow | The user has selected 2 UVP samples in the table. | Click **DELETE** in the UVP action bar, then confirm the dialog (`confirmDialog`). | • `deleteProjectSample` is called for each ID via `Promise.all`.<br>• On success, `selectedUvpSamples` resets, `fetchUvpSamples` re-fires to refresh the table, and a success snackbar is shown. |
 | **TC-P3** | QC status icons mapping | The returned sample row has `visual_qc_status_label: "VALIDATED"` or `"TO_BE_CHECKED"`. | Inspect the "QC state" column. | • The success icon shows for "VALIDATED" (`<CheckCircleIcon color="success"/>`).<br>• The warning icon shows for any other value (`<WarningAmberIcon color="warning"/>`). |
 | **TC-P3b** | EcoTaxa fetch error state | The EcoTaxa fetch fails. | Load the Data tab. | An error state is shown (not "No rows"). |
@@ -864,6 +920,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-P8** | EcoTaxa row click is inert when project is not linked | The returned project has its EcoTaxa identifiers set to null. | Render the component, wait for the ETX-1 row and click it. | The action stays inert and `window.open` is never called. |
 | **TC-P9** | Fetches UVP samples & exposes pagination info (hook) | `searchProjectSamples` and `searchProjectEcoTaxaSamples` are mocked to return data and `search_info` (total/page/limit). | Mount `useProjectDataTab(projectId)` and wait for the initial load. | • `uvpSamples` is filled.<br>• `totalUvpRows` reflects `search_info.total`.<br>• The exposed pagination is correctly initialized. |
 | **TC-P10** | Selected UVP samples deletion & refetch (hook) | `searchProjectSamples` returns rows then `[]`; `deleteProjectSample` resolves; the confirm dialog is answered yes. | Select IDs `{1,2}` and call `handleDeleteUvpSamples()`. | • `deleteProjectSample` is called twice, with `(77,1)` and `(77,2)`.<br>• `uvpSelectionCount` returns to 0. |
+| **TC-P10b** | Failed deletion keeps the selection (hook) | The deletion task fails. | Select samples and call `handleDeleteUvpSamples()`. | The selection is kept, so a retry targets the same samples. |
 | **TC-P11** | Exclude-selection mode counting (hook) | `searchProjectSamples` returns a global total of 2 samples. | Set the selection with `{ type: 'exclude', ids: ∅ }`. | `uvpSelectionCount === 2` (all rows of the project). |
 | **TC-P12** | Selected CTD samples deletion & refetch (hook) | `searchProjectCtdSamples` returns a sample then `[]`; `deleteProjectCtdSamples` resolves. | Select sample `ctd-1` and call `handleDeleteCtdSamples()`. | • The API is called with `deleteProjectCtdSamples(77, ['ctd-1'])`.<br>• `ctdSelectionCount` resets. |
 | **TC-P13** | EcoTaxa deletion message & refetch (hook) | `searchProjectEcoTaxaSamples` returns a sample then `[]`; `deleteProjectEcoTaxaSamples` resolves; the confirm dialog is answered yes. | Select sample `etx-1` and call `handleDeleteEcoTaxaSamples()`. | • The confirm box mentions "delete 1 samples" and "from EcoTaxa".<br>• The API is called with `(77, ['etx-1'])`.<br>• The snackbar shows success and the selection clears. |
@@ -874,6 +931,10 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-P18** | Member | `canManage` is false. | Render the tab. | The CTD and EcoTaxa lists are shown, without any **DELETE** action. |
 | **TC-P19** | Samples not visible yet | `canSeeFigures` is false, with a notice. | Render the tab. | The notice replaces the lists: no error box, no sample request. |
 | **TC-P20** | No dead bulk button | Default rendering. | Render the tab. | The former **OPEN IN ECOTAXA** button is gone (a row click opens the sample in EcoTaxa). |
+| **TC-P21** | Empty UVP page after a delete (hook) | The UVP page comes back empty after a delete. | Delete the samples of the last page. | The hook steps back to the last non-empty page and reloads it. |
+| **TC-P22** | Empty EcoTaxa page (hook) | The EcoTaxa page comes back empty. | Load a page past the end. | The hook steps back to the last non-empty page. |
+| — | UVP sample search (hook) | — | Pick a search attribute and type. | The UVP samples are searched on that attribute, back on the first page with no selection. |
+| — | CTD search (hook) | — | Type a sample name in the CTD search. | The CTD links are filtered on the sample name and their selection is dropped. |
 | ♿ **TC-P4** | Tooltips a11y on icons | The user uses a screen reader. | Navigate the "QC state" column icons or the Actions column (`<OpenInNewIcon/>`). | Thanks to `<Tooltip title="…">`, an `aria-label` is generated on the element; the reader reads the description (e.g. "Data valid"/"Data invalid") instead of ignoring the SVG or reading raw code. |
 | ♿ **TC-P5** | Action-bar focus management | UVP samples are loaded. | Select a UVP row, then focus its **DELETE** button. | • DELETE is disabled (and skipped by keyboard focus) until a row is selected.<br>• Once enabled it takes the keyboard focus. |
 | ♿ **TC-P6** | Select-all activates UVP actions | The UVP grid is loaded. | Select all rows. | The UVP action buttons become enabled. |
@@ -893,6 +954,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-Q7** | Owner formatting | One row's `task_owner` is an object `{first_name, last_name, email}`, one is null. | Inspect the Owner column. | • Object → "First Last (email)".<br>• null → "System". |
 | **TC-Q8** | Row action navigation | Row with `task_project_id = 7`, `task_id = 3`, plus a row with `task_project_id = null`. | Click a task row. | • Navigates to `/projects/7/tasks/3`.<br>• The action is disabled for the null-project row. |
 | **TC-Q9** | Delete flow (confirm) | Logged in as an admin (task DELETE is admin-only); 2 tasks loaded; `DELETE /tasks/:id/` mocked OK; the confirm dialog is answered yes (`answerConfirmDialogs(true)`). | Select 2 rows via checkboxes, click **DELETE**, and confirm. | • DELETE is called once per ID.<br>• A success snackbar "Selected tasks removed successfully." is shown.<br>• The selection is cleared and the list is refetched. |
+| **TC-Q9b** | DELETE disabled for an unfinished task | Logged in as an admin; the selection holds a RUNNING task. | Select it. | **DELETE** stays disabled (an unfinished task is cancelled, not deleted). |
 | **TC-Q10** | API error handling | `POST /tasks/searches` returns 500. | Render the page and wait for load. | • An error Alert "Failed to load tasks…" is shown.<br>• The grid is empty and the page does not crash. |
 | **TC-Q11** | No OpenInNew nav button | Rows are loaded. | Inspect the action cell. | The action cell no longer renders an OpenInNew navigation button. |
 | **TC-Q14** | DELETE is admin-only | Logged in as a user who is not an admin; a finished task is loaded. | Select its row. | The row is selected ("1 items selected") but no **DELETE** button is offered. |
@@ -915,6 +977,8 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-R8** | Delete error handling | The confirm dialog is answered yes; `deleteProjectTask` rejects. | Call `await handleDeleteTasks()`. | • An error snackbar "Failed to clean up some server tasks." is shown.<br>• `isActionRunning` becomes false and the selection is preserved for retry. |
 | **TC-R9** | Fetch error handling | `searchProjectTasks` rejects. | Mount the hook. | • The `error` state is set to the error message.<br>• `tasks = []`, `totalRows = 0`, and `loading = false`. |
 | **TC-R10** | External refresh event | After the initial load. | Trigger `window.dispatchEvent(new Event("ecopart:tasks:refresh"))`. | `searchProjectTasks` is called again (the listener is correctly wired/unwired on mount/unmount). |
+| — | Search label matching no status | The backend answers 404 for a label that matches no task status. | Search on that label. | An empty list is shown, not an error. |
+| — | Other 404s | The search answers any other 404. | Mount the hook. | It is still reported as an error. |
 
 ### S. Task Details Page (`TaskDetailsPage` — `/projects/:id/tasks/:taskId`)
 
@@ -924,17 +988,29 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | --- | --- | --- | --- | --- |
 | **TC-S1** | Malformed route handling | None. | Navigate to `/projects/abc/tasks/xyz` (non-numeric identifiers). | • The "Malformed route identifiers." alert is displayed.<br>• `getOneTask` is never called. |
 | **TC-S2** | Initial render (General tab) | `getOneTask` returns a valid task (ID 42, type IMPORT, status DONE, project 77). | Render the page at `/projects/77/tasks/42`. | • The "IMPORT task [42]" header shows.<br>• The GENERAL tab is selected (`aria-selected=true`).<br>• Read-only fields are pre-filled (ID 42, Status DONE, Type IMPORT, Project ID 77). |
-| **TC-S3** | Tab switch loads log | `getTaskLog` returns "streaming log output". | Click the "LOG FILE" tab. | • `getTaskLog(42)` is called (it was not on the initial load).<br>• The log text is displayed in the console. |
+| **TC-S2b** | Global task route | The task is opened from `/tasks` (no project in the URL). | Render the page, click **Back**. | The page renders and returns to `/tasks`. |
+| **TC-S3** | Tab switch loads log | `getTaskLog` returns "streaming log output". | Click the "LOG FILE" tab. | • `getTaskLog(42, 0)` is called (it was not on the initial load).<br>• The log text is displayed in the console. |
+| **TC-S3b** | Back keeps the caller's origin | The task was opened from the admin console. | Switch to LOG FILE, click **Back**. | The app returns to the admin console. |
+| **TC-S3c** | Running log followed incrementally | A RUNNING task; the log grows between two polls. | Open LOG FILE, let a poll go. | The next read starts at the bytes already shown (`getTaskLog(42, 7)` after "début\n", counted in UTF-8 bytes); both lines are shown. |
+| **TC-S3d** | Download the log | The log is shown. | Click **DOWNLOAD LOG**. | The file downloaded holds the log shown on the page. |
+| **TC-S3e** | Export archive deleted with its task | An export task. | Open it, click **DELETE**. | • The page says export archives and their FTP copy are kept until their task is deleted.<br>• The confirmation names the log, the export archive and its FTP copy. |
+| **TC-S3f** | Log of another task read from the start | Task 42's log was read; task 43 is opened, then 42 again. | Switch tasks and open LOG FILE. | Task 42's log is read again from offset 0. |
 | **TC-S4** | Empty-log fallback | `getTaskLog` returns an empty string `""`. | Click the "LOG FILE" tab. | The fallback message "No log messages captured yet by the kernel stream handler." is displayed. |
+| **TC-S4b** | Retention of a successful task | A DONE task within the retention period. | Open LOG FILE. | "This task succeeded: its log is kept whole until …, 30 days after the task ended, then only its warnings are kept." |
+| **TC-S4c** | Expired log keeps its warnings | A DONE task past the retention period. | Open LOG FILE. | The warnings the server kept are shown, with "…only the warnings of its log are kept". |
+| **TC-S4d** | Deleted log (410) | The log endpoint answers 410. | Open LOG FILE. | "…its log had no warning to keep: it was deleted on …"; no **DOWNLOAD LOG**, no sync-error alert. |
+| **TC-S4e** | Retention of an unfinished task | The server retention is 45 days; the task has not succeeded. | Open the task. | "The log of a successful task is kept whole 45 days after the task ends, then only its warnings are kept." |
 | **TC-S5** | Delete success + navigation | Logged in as an admin (task DELETE is admin-only); the confirm dialog is answered yes; `deleteProjectTask` succeeds. | Click the **DELETE** button. | • `deleteProjectTask(42)` is called.<br>• The app navigates to `/projects/77/tasks` (the list page renders). |
 | **TC-S6** | Delete error keeps user on page | Logged in as an admin (task DELETE is admin-only); the confirm dialog is answered yes; `deleteProjectTask` rejects. | Click **DELETE**. | • No navigation.<br>• The "IMPORT task [42]" header stays displayed.<br>• The DELETE button becomes active again (retry possible). |
 | **TC-S7** | Initial load error | `getOneTask` rejects on the first load. | Render the page. | The "Failed to synchronize task metrics from server." alert is displayed (the task staying null). |
 | **TC-S8** | Adaptive polling while RUNNING | `getOneTask` returns a task with status RUNNING (fake timers). | Mount the page, let the initial load settle, advance time by 2500 ms. | `getOneTask` is re-called (goes from 1 to 2 calls) — polling runs while the task is in progress. |
 | **TC-S8b** | No polling once DONE | `getOneTask` returns a task with status DONE (fake timers). | Mount the page, advance time by 8000 ms. | `getOneTask` stays at 1 call — no "non-active" task is re-polled. |
 | **TC-S8c** | Late response for a task the user has left | `getOneTask` for task 42 never resolves before the user opens task 43 (a link in the test). | Open task 42, click through to task 43, then resolve the task-42 request. | The header shows task 43 before and after the late answer; task 42 never appears — a response only applies if no newer load (other task, tab, poll) has started since. |
+| **TC-S8d** | Failed poll after load | The task is shown; a later poll fails. | Let the poll run. | The sync-error alert is shown. |
+| **TC-S8e** | Loading another task | Task 42 is shown. | Open task 43. | A spinner is shown, not task 42. |
 | **TC-S10** | DELETE is admin-only | Logged in as the owner of a finished task, not an admin. | Open the task. | No **DELETE** button is offered (cancel rules are unchanged: owner or admin). |
-| **TC-S11** | Exported projects | `getOneTask` returns an export task with `task_projects`. | Open the task, click a project. | • The **Projects** field lists one `title [id]` link per project, instead of **Project ID**.<br>• The click opens that project's page. |
-| **TC-S11b** | Export with no project left | `getOneTask` returns an export task with an empty `task_projects`. | Open the task. | The **Projects** field reads "No project found". |
+| **TC-S11** *(task)* | Exported projects | `getOneTask` returns an export task with `task_projects`. | Open the task, click a project. | • The **Projects** field lists one `title [id]` link per project, instead of **Project ID**.<br>• The click opens that project's page. |
+| **TC-S11b** *(task)* | Export with no project left | `getOneTask` returns an export task with an empty `task_projects`. | Open the task. | The **Projects** field reads "No project found". |
 | ♿ **TC-S9** | Tabs keyboard navigation | The page is loaded with a task. | Verify `role="tablist"`, focus the GENERAL tab, press ArrowRight then Enter. | • ArrowRight moves focus to the LOG FILE tab (roving tabindex).<br>• Enter activates it (`aria-selected=true`) — manual activation per MUI Tabs. |
 
 ### T. Project Tasks Tab (`ProjectTasksTab` — project tab)
@@ -949,6 +1025,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-T3** | Search builds LIKE filter | Attribute = Label (`task_type`). | Type "backup" in the Search field (wait the 500 ms debounce). | The call carries the filter `{ field: "task_type", operator: "LIKE", value: "%backup%" }`. |
 | **TC-T4** | Row action navigation | A row with `task_id = 3`. | Click the row (`findByText('3')`). | Navigation to `/projects/77/tasks/3` (the detail route renders). |
 | **TC-T5** | Delete flow | Logged in as an admin (task DELETE is admin-only); 2 tasks; the confirm dialog is answered yes; `deleteProjectTask` succeeds. | Check 2 rows, click **DELETE**. | • `deleteProjectTask` is called for each ID.<br>• A snackbar "Selected tasks removed successfully." shows.<br>• The selection resets to "0 items selected". |
+| **TC-T5b** | DELETE disabled for an unfinished task | Logged in as an admin; the selection holds a RUNNING task. | Select it. | **DELETE** stays disabled: an unfinished task is cancelled, not deleted. |
 | **TC-T6** | Status icons mapping | Rows with statuses DONE / ERROR / RUNNING. | Inspect the Status column. | • DONE → CheckIcon.<br>• ERROR → PriorityHighIcon.<br>• RUNNING → MoreHorizIcon. |
 | **TC-T7** | No OpenInNew nav button | The tab is loaded. | Inspect the action cell. | The action cell no longer renders an OpenInNew navigation button. |
 | **TC-T9** | DELETE is admin-only | Logged in as a project manager who is not an admin; a finished task. | Select its row. | No **DELETE** button is offered. |
@@ -993,10 +1070,15 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-W4** | Raw samples (GET / POST) | MSW captures the import path & body. | Call `getImportableRawSamples(77)` then `importRawSamples(77, { samples: ['raw-1'], backup_project: true, backup_project_skip_already_imported: false })`. | • The GET resolves `[{ sample_name: 'raw-1' }]`.<br>• The POST hits `/projects/77/samples/import` with the exact body. |
 | **TC-W5** | EcoTaxa samples | MSW captures the import body. | Call `getImportableEcoTaxaSamples(77)` then `importEcoTaxaSamples(77, { samples: ['eco-1'], ecotaxa_user: 'bob' })`. | • The GET resolves 1 sample.<br>• The import forwards the body `{ samples: ['eco-1'], ecotaxa_user: 'bob' }`. |
 | **TC-W6** | Sample search & delete + EcoTaxa normalization | MSW returns object then bare-array EcoTaxa shapes. | Call `searchProjectSamples` with page/limit/sort/filter, `searchProjectEcoTaxaSamples` (both shapes), then `deleteProjectSample(77, 9)` and `deleteProjectEcoTaxaSamples(77, ['a','b'])`. | • The search hits `/projects/77/samples/searches` with the right query and filter body.<br>• An object EcoTaxa list passes through; a bare array is normalized to `{ total: 2, page: 1, limit: 2 }`.<br>• The delete hits `/projects/77/samples/9`; the EcoTaxa delete sends `{ samples: ['a','b'] }`. |
+| **TC-W6b** | Project deletion returns its task | MSW mocks `DELETE /projects/:id/`. | Call `deleteProject(77)`. | It DELETEs `/projects/77/` and returns the task that runs the deletion. |
+| **TC-W6c** | Bulk deletion waits for the task | The deletion task ends DONE, or in error. | Call `deleteProjectAndWait`. | It resolves once the task is DONE and rejects with the task error otherwise, so a project only counts as deleted once its task succeeded. |
 | **TC-W7** | CTD search / import / delete + normalization | MSW returns object, array, string-array, and empty CTD shapes. | Call `searchProjectCtdSamples` (both shapes), `getImportableCtdSamples` (string array, object, empty), then `importProjectCtdSamples` and `deleteProjectCtdSamples`. | • Object shape passes through; a bare array normalizes to `{ total: 2, page: 1, limit: 2 }`.<br>• A string array becomes objects with `file_extension: 'ctd'`; an object shape passes through; empty → `[]`.<br>• Import sends `{ samples: ['ctd-1'] }`; delete sends `{ samples: ['c1'] }`. |
 | **TC-W8** | Project search & fetch + error mapping | MSW returns a `results + total` shape, then empty, then a 400. | Call `searchProjects`, `getProjectById(77)` (found), `getProjectById(77)` (empty), `searchProjects` (400). | • `searchProjects` normalizes to `projects` + `search_info.total`.<br>• `getProjectById` finds project 77.<br>• On empty (after the React Query cache is cleared) it throws "Project with ID 77 not found.".<br>• Two calls within the 15 s stale window hit the endpoint once (the project is served from the cache).<br>• A 400 with a message is mapped to `Error('Bad thing')`. |
 | **TC-W9** | Update project | MSW captures the PATCH. | Call `updateProject(77, { project_title: 'Updated' })`. | • The method is PATCH, path `/projects/77`, body `{ project_title: 'Updated' }`.<br>• The updated project is returned. |
 | **TC-W10** | Get one task | MSW mocks `GET /tasks/:id/`. | Call `getOneTask(5)`. | • It GETs `/tasks/5/`.<br>• It returns `{ task_id: 5, task_status: 'DONE', … }`. |
+| **TC-W11** | `waitForTask` polls to a final status | The task reads RUNNING, a read fails, then DONE. | Call `waitForTask`. | It retries the failed read and returns the finished task. |
+| **TC-W11b** | `waitForTask` gives up | The task is still RUNNING after `maxMs`. | Call `waitForTask` with a short `maxMs`. | It rejects. |
+| **TC-W11c** | `waitForTask` stops when the user leaves | An `AbortSignal` is passed. | Abort it while polling. | Polling stops and the promise rejects. |
 
 ### X. Validate Email Page (`ValidateEmailPage`)
 
@@ -1056,6 +1138,14 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AB9** | Image-filtering metadata (rounded %) | `image_filtering` with `removed_images: { count: 3, percent: 12.6 }`. | Render the card. | The metadata shows First `10`, Last `99999`, Last used `11`, and Removed `3 / 13%` (12.6 → 13). |
 | **TC-AB10** | "No dark frames" placeholder | `black_profile` is null. | Render the card. | The "No dark frames for this instrument" placeholder is shown. |
 | **TC-AB11** | Black profile chart present | `black_profile` is a binned profile. | Render the card. | • The "No dark frames" placeholder is absent.<br>• The "Vertical profile of black" title renders. |
+| **TC-AB15** | Pressure profile in two series | A sample with kept and removed images. | Render the card. | The pressure profile is plotted as two series: kept images in blue, removed ones in red. |
+| **TC-AB16** | Line variant | `variant="line"`. | Render the chart. | One polyline is drawn per series instead of visible markers. |
+| **TC-AB17** | Points variant draws no line | Default `variant="points"`. | Render the chart. | No polyline is drawn. |
+| **TC-AB18** | Legend outside the svg | A chart with a legend. | Render the chart. | The legend sits outside the `<svg>`, so the charts of a card stay aligned. |
+| **TC-AB19** | Batched points | `variant="points"` with many points. | Render the chart. | The points are drawn in batched paths, not one `<circle>` per point. |
+| **TC-AB20** | Hidden markers of the line variant | `variant="line"`. | Render the chart. | One marker element per point is kept, hidden by its class. |
+| **TC-AB21** | Depth axis by default | A depth sample, or a backend that sends no `vertical_axis`. | Render the card. | The vertical axis reads "depth (m)". |
+| **TC-AB22** | Binned profile without bin size | A binned profile with no bin size. | Render the card. | The axis keeps its plain title (no "1 m bins"). |
 | ♿ **TC-AB12** | Readable label & empty state as text | Empty series, then a populated series. | Render, then rerender with points. | • The title caption is the readable description and "No data" is the accessible empty state.<br>• The description persists once the chart is populated. |
 | ♿ **TC-AB13** | Metadata fields label-associated & read-only | A sample card is rendered. | Inspect First image / Last image / Last used / Removed images. | Each input is label-associated, not disabled, and carries a `readonly` attribute (legible + reachable). |
 | ♿ **TC-AB14** | REMOVE FROM IMPORT keyboard-operable | A card with an `onRemove` spy. | Focus the remove button and press Enter. | • The button receives focus.<br>• `onRemove` is called with `'omer2_5'`. |
@@ -1073,6 +1163,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AC4** | Refresh token loop (failure) | The target returns 401 and the refresh endpoint also returns 401. | Call `http(TEST_URL)`. | It rejects with a "Session expired" error (`/Session expired/i`). |
 | **TC-AC5** | Single refresh for concurrent 401s | Two parallel calls both get 401; the refresh succeeds; the retry wave gets 200. | Call `http` twice via `Promise.all`. | • Both resolve to `{ message: 'ok' }`.<br>• The refresh runs exactly once (`refreshCount === 1`); the target is hit 4 times total. |
 | **TC-AC6** | Retry error surfaced | The target returns 401 then 500 after a successful refresh. | Call `http(TEST_URL)`. | • It rejects with the retry error (`/Retry failed on backend/i`).<br>• The target is hit exactly twice. |
+| **TC-AC7** | Empty successful bodies | A DELETE endpoint answers 204, or 200 with no body. | Call `http(TEST_URL)`. | It resolves to `undefined` instead of failing on JSON parsing. |
 | **TC-AC8** | `ApiError` carries status and messages | The target answers 422 with `{ errors: ['First problem', { msg: 'Second problem' }] }`. | Call `http(TEST_URL)`. | • It rejects with an `ApiError`: `status` 422, `message` "First problem", `messages` both messages.<br>• Neither `isAccessDenied` nor `isNotFound`. |
 | **TC-AC9** | Refusal vs not found | Targets answer 401 (refresh succeeds, retry still 401), 403 and 404. | Call them through `http`, `httpText` and `httpBlob`. | • 401 and 403 are `isAccessDenied`, 404 is `isNotFound`.<br>• A plain `Error` (network failure) is neither. |
 | **TC-AC10** | Body without message | The target answers 502 with an HTML body. | Call `http(TEST_URL)`. | The error reads "HTTP Error: 502", with `status` 502 and no messages. |
@@ -1100,9 +1191,14 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AE4** | Status search (LIKE) | The tab is loaded. | Type "error" in the Search field. | The latest filters equal `[{ field: 'task_status', operator: 'LIKE', value: '%error%' }]`. |
 | **TC-AE5** | Task id search (exact) | The tab is loaded. | Switch the Attribute to "Task id" and type "42". | The latest filters equal `[{ field: 'task_id', operator: '=', value: 42 }]`. |
 | **TC-AE6** | Row click → `from=/admin/tasks` | Two tasks: id 3 (project 7) and id 4 (project null). | Click the orphan row (4), then the valid row (3). | • Clicking the orphan row does not navigate.<br>• Clicking task 3 navigates to the detail page and passes `state.from = '/admin/tasks'` (so "Back" returns here). |
+| **TC-AE7b** | DELETE disabled for an unfinished task | The selection holds a RUNNING task. | Select it. | **DELETE** stays disabled. |
 | **TC-AE7** | Delete after confirmation | Logged in as an admin (the tab sits behind `AdminRoute`); 2 tasks; the confirm dialog is answered yes; delete mocked OK. | Select 2 rows, click **DELETE**. | • Both IDs are deleted (`[1, 2]`).<br>• The "Selected tasks removed successfully." snackbar shows.<br>• The selection returns to "0 items selected". |
-| **TC-AE8** | Reserved bulk actions disabled | The tab is loaded. | Inspect the USERS and PROJECTS bulk-action buttons. | Both are disabled (reserved). |
+| **TC-AE8** | Bulk actions need a selection | The tab is loaded, nothing is selected. | Inspect the USERS and PROJECTS bulk-action buttons. | Both are disabled until a task is selected. |
 | **TC-AE9** | Error alert | `POST /tasks/searches` returns 500. | Render the tab. | • "Failed to load tasks" is shown.<br>• No IMPORT row is rendered. |
+| **TC-AE10** | `?project=` scopes the search | — | Open `/admin/tasks?project=41,42`. | • The search filters `task_project_id IN [41, 42]`.<br>• A "2 projects" chip is shown. |
+| **TC-AE11** | Single project, exact match | — | Open `/admin/tasks?project=7`. | • The search filters `task_project_id = 7`.<br>• A "Project #7" chip is shown. |
+| **TC-AE12** | USERS scoped to the task owners | Three tasks owned by users 11, 22 and 11. | Select them, click **USERS**. | The users tab opens scoped to the distinct owners (`/admin/users?owner=11,22`). |
+| **TC-AE13** | PROJECTS scoped to the task projects | Two tasks of project 7. | Select them, click **PROJECTS**. | The projects tab opens at `/admin/projects?project=7`. |
 
 ### AF. Admin — Users Tab (`AdminUsersTab`, `adminUsers.api`)
 
@@ -1135,10 +1231,21 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AF21** | Manager / member project counts | `POST /projects/searches` answers 3 for a `managers` filter and 5 for a `members` filter. | Render the tab. | The row shows the counts 3 and 5. |
 | **TC-AF22** | `?project=` filters by the project's people | Project 41 has manager 10 and members 20, 30. | Open `/admin/users?project=41`. | • The user search filters `user_id IN [10, 20, 30]`.<br>• A "Members of project #41" chip is shown. |
 | **TC-AF23** | `?owner=` scopes by user id | — | Open `/admin/users?owner=11,22` (from the TASKS tab). | • The user search filters `user_id IN [11, 22]`.<br>• A "2 task owners" chip is shown. |
+| **TC-AF24** | Project counts of a long list | The "All" page size shows many users. | Render the tab. | The manager / member counts load 6 requests at a time, never more. |
+
+### Create user dialog (`CreateUserModal`)
+
+*`features/admin/components/CreateUserModal.test.tsx`*
+
+| ID | Title | Preconditions | Steps | Expected Result |
+| --- | --- | --- | --- | --- |
+| **TC-CU1** | Submit disabled until valid | The dialog is open. | Fill the form field by field. | The submit button stays disabled until the form is valid. |
+| **TC-CU2** | Create the user | `POST /users` succeeds. | Fill the form and submit. | `POST /users` is sent, then `onCreated` and `onClose` are called. |
+| **TC-CU3** | Server error | `POST /users` fails. | Submit a valid form. | The server error is shown and the dialog stays open. |
 
 ### AG. Admin — Projects Tab (`AdminProjectsTab`)
 
-*`features/admin/components/AdminProjectsTab.test.tsx` — hits `POST /projects/searches` (list), `POST /projects/:id/samples/searches` (per-row sample and CTD counts) and `DELETE /projects/:id/` (bulk delete).*
+*`features/admin/components/AdminProjectsTab.test.tsx` — hits `POST /projects/searches` (list, with the `nbr_sample` / `nbr_ctd_sample` totals), `DELETE /projects/:id/` (bulk delete) and `POST /admin/samples/pivots/regenerate` (RECOMPUTE PIVOTS).*
 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -1159,8 +1266,11 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AG15** | USERS filtered by the selection | Project 41. | Select the row, click **USERS**. | The app navigates to `/admin/users?project=41`. |
 | **TC-AG16** | `?project=` scopes the search | — | Open `/admin/projects?project=41,42` (from the TASKS tab). | • The search filters `project_id IN [41, 42]`.<br>• A "2 projects" chip is shown. |
 | **TC-AG17** | Privacy column | The search returns a project with `privacy_status` `public` and one without it. | Render the tab. | A **Privacy** column shows "Public" and "Private" (a missing status reads as private); its header carries the privacy info point (TC-AL9). |
-| **TC-AG18** | CTD count column | Samples searches answer 12 unfiltered and 7 with the `ctd_imported = 1` filter. | Render the tab. | The **Samples** cell shows 12 and the **Samples with CTD** cell shows 7; the CTD request carries exactly that filter. |
+| **TC-AG18** | Sample total columns | The project search returns `nbr_sample: 12` and `nbr_ctd_sample: 7`. | Render the tab. | The **Samples** cell shows 12 and the **Samples with CTD** cell shows 7, each in its own column. |
 | **TC-AG19** | Privacy filter | The search returns one project. | Pick **Visible** in the **Privacy** select. | The next search carries exactly `privacy_status = visible`. |
+| **TC-AG20** | Unsortable columns | The tab is loaded. | Inspect the column headers. | **Samples** is sortable; **Managers** and **Privacy**, which the backend cannot sort, are not. |
+| **TC-AG21** | Server-side sort on the sample totals | 40 projects, one page shown. | Click the **Samples** header twice. | The search carries `sort_by=asc(nbr_sample),desc(project_id)`, then `desc(nbr_sample),desc(project_id)`: every project is sorted, not just the page. |
+| **TC-AG22** | RECOMPUTE PIVOTS on the selection | Two projects; the confirm dialog is answered yes. | **RECOMPUTE PIVOTS** is disabled without selection; select project 2 and click it. | • One `POST /admin/samples/pivots/regenerate` with `{ project_ids: [2], force: false }`.<br>• "Pivot regeneration task #9 started"; the selection is kept. |
 
 ### AH. Admin — Quick Access Tab (`AdminQuickAccessTab`)
 
@@ -1174,6 +1284,10 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AH4** | Shortcuts & useful links | The counters load. | Inspect the shortcuts and links. | • The "See all projects/tasks as administrator" shortcuts render.<br>• The "GitHub repository" link points to `https://github.com/ecotaxa/ecopart_front`. |
 | **TC-AH5** | Single failing counter (no banner) | One counter's request returns 500; the others succeed. | Render the tab. | • The failing counter shows "—".<br>• The global error banner is **not** raised. |
 | **TC-AH6** | All counters fail (error banner) | Every search returns 500. | Render the tab. | The "Failed to load the administration statistics" banner is shown. |
+| **TC-AH7** | RECOMPUTE ALL PIVOTS | The counters load. | Click **RECOMPUTE ALL PIVOTS**, refuse the confirmation, click again and accept. | • A refusal sends nothing.<br>• Once accepted ("Recompute pivots" dialog), one `POST /admin/samples/pivots/regenerate` with `{ force: false }`: every UVP5 project, up-to-date pivots kept.<br>• "Pivot regeneration task #77 started". |
+| **TC-AH8** | Refused start | The endpoint answers 403. | Click **RECOMPUTE ALL PIVOTS** and accept. | The server message ("Logged user cannot regenerate pivots") is shown. |
+| **TC-AH9** | Force the up-to-date pivots | The confirmation is open. | Tick "Also rebuild the pivots already up to date", click **Recompute**. | The body is `{ force: true }`. |
+| **TC-AH10** | Regeneration already running | The endpoint answers 409. | Click **RECOMPUTE ALL PIVOTS** and accept. | "A pivot regeneration task is already running" is shown. |
 
 ### AI. Admin — Statistics dashboard (`AdminStatisticsSection`, `KpiCard`, `BreakdownChart`, `EvolutionChart`, `adminStats.api`, `formatBytes`, `prettifyLabel`, `chartColors`)
 
@@ -1200,6 +1314,8 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-AI17** | Section loads basic stats, defers storage | `GET /admin/stats` returns basic stats. | Render the section. | KPIs + an evolution chart render; the storage block shows the "not computed" placeholder and no request carries `include_storage=true`. |
 | **TC-AI18** | Compute storage on click | The section is loaded. | Click "Compute storage & data size". | A request with `include_storage=true` fires and the storage KPI + data-size chart appear. |
 | **TC-AI19** | Period change resets storage | Storage has been computed. | Change the period. | The storage block reverts to the placeholder and the refetch does **not** request storage again. |
+| **TC-AI20** | `BreakdownChart` bar values | Non-zero counts. | Render with and without `showValues`. | Each count is written on its bar only when `showValues` is set. |
+| **TC-AI21** | Projects by privacy chart | `GET /admin/stats` returns projects by privacy level. | Render the section. | The chart shows a count on each bar and readable level names. |
 
 ### AJ. Admin — Page shell & routing (`AdminPage`)
 
@@ -1294,7 +1410,7 @@ The front mirrors the backend policy to hide what would be refused: roles `admin
 
 ### AN. Explore (`ExplorePage`, `useExploreData`, `explore.api`, `SelectionGraphs`, explore utils)
 
-*`features/explore/pages/ExplorePage.test.tsx` · `features/explore/hooks/useExploreData.test.tsx` · `features/explore/api/explore.api.test.ts` · `features/explore/components/SelectionGraphs.test.tsx` · `features/explore/utils/{exploreFilters,chartScales,accessRequestMail,decimate}.test.ts` · `test/routing/ExploreRoute.test.tsx` (the route is open to an anonymous visitor). These tests carry no `TC-…` id yet: run them by file (`npx vitest run src/features/explore`). The backend `/explore` routes are answered by `src/test/msw/explore.handlers.ts` (two projects, three samples, a summary and its EcoTaxa part, two size classes, one CTD variable, four images, one graph warning), with or without a session like the backend; `ecotaxaHandler(n)` answers a partial EcoTaxa part n times before the complete one. Only the intervals (the EcoTaxa polling) are faked, with `shouldAdvanceTime` so that `waitFor` keeps checking. On the page, the map is replaced by a memoized stand-in that counts its renders.*
+*`features/explore/pages/ExplorePage.test.tsx` · `features/explore/hooks/useExploreData.test.tsx` · `features/explore/api/explore.api.test.ts` · `features/explore/components/SelectionGraphs.test.tsx` · `features/explore/components/{ExploreMap,SelectionSamplesSection}.test.tsx` · `features/explore/utils/{exploreFilters,chartScales,accessRequestMail,decimate,samplePopup}.test.ts` · `test/routing/ExploreRoute.test.tsx` (the route is open to an anonymous visitor). These tests carry no `TC-…` id yet: run them by file (`npx vitest run src/features/explore`). The backend `/explore` routes are answered by `src/test/msw/explore.handlers.ts` (two projects, three samples, a summary and its EcoTaxa part, two size classes, one CTD variable, four images, one graph warning), with or without a session like the backend; `ecotaxaHandler(n)` answers a partial EcoTaxa part n times before the complete one. Only the intervals (the EcoTaxa polling) are faked, with `shouldAdvanceTime` so that `waitFor` keeps checking. On the page, the map is replaced by a memoized stand-in that counts its renders.*
 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -1324,3 +1440,24 @@ The front mirrors the backend policy to hide what would be refused: roles `admin
 | - | Data hook (`useExploreData`) | MSW, requests recorded. | Render the hook with filters, tabs and users. | • Before any filter: projects and map only; neither available nor unavailable until the projects answer.<br>• A 404 or an unreachable backend makes it unavailable, without error, and nothing more is asked.<br>• The selection shows before its EcoTaxa part, which is merged when it arrives (never the one of the previous filters); an EcoTaxa failure keeps the selection and reports the error.<br>• A partial EcoTaxa part is asked again every 5 s, its figures staying on screen and the poll not counted as loading, until it is complete; then, or once the filters are cleared, it is no longer asked; the other routes are never polled.<br>• New filters keep the previous selection until theirs arrive; cleared filters empty it.<br>• Graphs only on the graphs tab once filters are applied, anonymous visitors included, asked again with the bin size once the slider rests; images only on the exportable tab, again on refresh. |
 | - | API helpers (`explore.api`) | MSW. | Call every helper. | Methods, paths and JSON bodies of the contract; `{ projects }`, `{ samples }` and `{ images }` unwrapped; a refusal surfaces as an `ApiError` with the backend message; the query keys depend on the request and the user. |
 | - | Curve thinning (`decimate`) | - | Thin curves of 8 to 100 000 points. | A short curve is kept as is; each slice keeps its lowest and highest value in order, on the value axis; never more points than asked; a slice without value keeps one point. |
+| - | EcoTaxa concentrations of depth profiles | Graph data per EcoTaxa category. | Render `SelectionGraphs` in depth mode. | • The concentrations are drawn as steps, with the filters note and the backend warnings; the note shows before any concentration arrives.<br>• The "include predicted objects" option is reported to the caller. |
+| - | EcoTaxa graph of time series coming soon | - | Render in time mode, hide the card. | The EcoTaxa card says "coming soon", without taxon picker, and can be hidden. |
+| - | Missing CTD curves explained | Samples without CTD. | Render the CTD card. | The card says why those samples have no CTD curve. |
+| - | Hovered curve | - | Hover a profile curve, then click it. | The sample is named with its details; a click keeps the popup open, with its links. |
+| - | EcoTaxa concentrations requested (`useExploreData`) | MSW, requests recorded. | Render the hook on each tab and mode. | • Asked for depth profiles on the graphs tab only, with the EcoTaxa options; never for time series.<br>• Asked again, without a load, while samples are being read.<br>• An older backend without them: no curve and no error. |
+| - | Maximum depth classes (`SelectionSamplesSection`) | A summary with maximum pressures. | Render the section. | • Every class is listed, empty ones included, with its share and the total; no table without any maximum pressure.<br>• The profiles by date and latitude are drawn. |
+| - | Map popups (`ExploreMap`, `samplePopup`) | - | Click a sample on the map. | • The popup names the project and the instrument and links to the sample and project pages, in a new tab.<br>• The sample page is left out of a private project the user has no privilege on; members, admins and visible projects get it. |
+| - | Map markers (`ExploreMap`) | - | Render the map, zoom in. | Fine circles with a white halo under their fill on the world view, in their own shape once zoomed in. |
+| - | Band labels (`chartScales`) | - | Label bands of several heights. | Every band is labelled while tall enough, else every 2, 5, 10… bands. |
+
+### AO. Shared grid helpers, concurrency & EcoTaxa project picker
+
+*`shared/hooks/useServerGridModels.test.ts` · `shared/utils/concurrency.test.ts` · `features/projects/components/EcoTaxaProjectPicker.test.tsx`. No `TC-…` id yet: run them by file.*
+
+| ID | Title | Preconditions | Steps | Expected Result |
+| --- | --- | --- | --- | --- |
+| - | Column sort to `sort_by` (`toServerSortBy`) | A `ServerFields` map and a default sort. | Convert a grid sort model. | The column sort comes before the default one, which breaks the ties; a column sorts on each of its fields; without a sortable column sort, the default sort is used. |
+| - | Column filters to backend filters (`toServerFilters`) | - | Convert grid filter models. | Text operators become a `LIKE` pattern, numeric operators send a number; an unfinished filter, an unknown operator or a column the backend does not filter is left out. |
+| - | Column menus (`withServerFields`) | - | Wrap the grid columns. | Only the sort and filter menus the backend serves are kept. |
+| - | `allSettledWithConcurrency` | - | Run tasks with a limit. | Never more than `limit` tasks at once, results in the order of the items; a rejection is recorded and the other tasks still run; an empty list calls nothing; a limit below 1 runs one at a time. |
+| - | EcoTaxa project picker | An EcoTaxa account is picked. | Open the picker. | • Lists the account's manageable projects for the instrument, filterable by ID.<br>• A picked project the account no longer offers, or that no longer fits the instrument model, is dropped with a note under the field.<br>• An expired EcoTaxa session asks to log in again; when the list cannot be loaded, the ID can be typed. |
