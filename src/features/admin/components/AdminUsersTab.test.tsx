@@ -487,6 +487,22 @@ describe('AdminUsersTab', () => {
         expect(screen.getByText('2 task owners')).toBeInTheDocument();
     });
 
+    it('TC-AF25: scopes the user search by organisation and shows a chip when opened with ?organisation= (from the ORGANISATIONS tab)', async () => {
+        mockUsersSearch([makeUser({ user_id: 11 })], 1);
+
+        renderWithRouter(<><AdminUsersTab /><LocationProbe /></>, {
+            route: `/admin/users?organisation=${encodeURIComponent(JSON.stringify(['LOV', 'Sorbonne University']))}`,
+        });
+        await screen.findByText('John Doe');
+
+        await waitFor(() => {
+            expect(searchCalls[searchCalls.length - 1]?.filters).toEqual([
+                { field: 'organisation', operator: 'IN', value: ['LOV', 'Sorbonne University'] },
+            ]);
+        });
+        expect(screen.getByText('2 organisations')).toBeInTheDocument();
+    });
+
     it('TC-AF16: keeps only the failed users selected when some admin updates fail', async () => {
         const user = userEvent.setup();
         answerConfirmDialogs(true);

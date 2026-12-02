@@ -23,7 +23,7 @@ import { CountriesWrapper } from "@/shared/country-wrapper";
 import { type SearchFilter, searchProjects } from "@/features/projects/api/projects.api";
 import type { AdminUser } from "../api/adminUsers.api";
 import { useAdminUsersTable } from "../hooks/useAdminUsersTable";
-import { parseUserIdsParam } from "../utils/userFilterParams";
+import { parseOrganisationsParam, parseUserIdsParam } from "../utils/userFilterParams";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
 import CreateUserModal from "./CreateUserModal";
 
@@ -68,6 +68,8 @@ export default function AdminUsersTab() {
     // filter, so we resolve the project ids to their privileged user ids here
     // (one projects search), then filter the user list by `user_id IN [...]`.
     const projectIds = useMemo(() => parseUserIdsParam(searchParams.get("project")), [searchParams]);
+    // When opened from the ORGANISATIONS tab (?organisation=["LOV"]), the users of those organisations.
+    const organisationNames = useMemo(() => parseOrganisationsParam(searchParams.get("organisation")), [searchParams]);
     const projectKey = projectIds.join(",");
     // The resolved user ids, tagged with the project key they were resolved for.
     // A mismatch (or null) means "still resolving for the current projects".
@@ -117,16 +119,19 @@ export default function AdminUsersTab() {
             const resolved = projectUsers && projectUsers.key === projectKey ? projectUsers.ids : [];
             constraints.push(resolved.length > 0 ? resolved : [-1]);
         }
-        if (constraints.length === 0) return [];
+        const organisationFilters: SearchFilter[] = organisationNames.length > 0
+            ? [{ field: "organisation", operator: "IN", value: organisationNames }]
+            : [];
+        if (constraints.length === 0) return organisationFilters;
 
         const ids = constraints.reduce((acc, list) => {
             const allowed = new Set(list);
             return acc.filter((id) => allowed.has(id));
         });
-        return [{ field: "user_id", operator: "IN", value: ids.length > 0 ? ids : [-1] }];
-    }, [ownerIds, projectIds, projectKey, projectUsers]);
+        return [{ field: "user_id", operator: "IN", value: ids.length > 0 ? ids : [-1] }, ...organisationFilters];
+    }, [ownerIds, projectIds, projectKey, projectUsers, organisationNames]);
 
-    const clearFilter = (key: "owner" | "project") => {
+    const clearFilter = (key: "owner" | "project" | "organisation") => {
         const next = new URLSearchParams(searchParams);
         next.delete(key);
         setSearchParams(next, { replace: true });
@@ -295,6 +300,18 @@ export default function AdminUsersTab() {
                                     projectIds.length === 1
                                         ? `Members of project #${projectIds[0]}`
                                         : `Members of ${projectIds.length} projects`
+                                }
+                            />
+                        )}
+                        {organisationNames.length > 0 && (
+                            <Chip
+                                color="primary"
+                                variant="outlined"
+                                onDelete={() => clearFilter("organisation")}
+                                label={
+                                    organisationNames.length === 1
+                                        ? `Organisation ${organisationNames[0]}`
+                                        : `${organisationNames.length} organisations`
                                 }
                             />
                         )}
