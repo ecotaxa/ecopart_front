@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // Mocks API
@@ -27,6 +27,7 @@ import {
 import { useProjectImportTab } from '../hooks/useProjectImportTab';
 import { ProjectImportTab } from './ProjectImportTab';
 import { renderHookWithProviders, renderWithRouter } from '@/test/utils';
+import { ApiError } from '@/shared/api/http';
 
 const mockedGetProjectById = vi.mocked(getProjectById);
 const mockedGetImportableRawSamples = vi.mocked(getImportableRawSamples);
@@ -414,6 +415,37 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             } finally {
                 restoreLayout();
             }
+        }, 20000);
+
+        it('TC-N17 - a timed-out listing shows why with a RETRY, not "0 samples found" (UI level)', async () => {
+            mockedGetImportableRawSamples.mockRejectedValueOnce(new ApiError(504, []));
+
+            const user = userEvent.setup();
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            const alert = await screen.findByRole('alert');
+            expect(alert).toHaveTextContent(/took too long to list the samples \(HTTP 504\)/i);
+            // The CTD list loaded fine: only it says there is nothing to import.
+            expect(screen.getAllByText('0 samples found.')).toHaveLength(1);
+
+            await user.click(within(alert).getByRole('button', { name: /RETRY/i }));
+
+            expect(await screen.findByText('raw-1')).toBeInTheDocument();
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(mockedGetImportableRawSamples).toHaveBeenCalledTimes(2);
+        }, 20000);
+
+        it('TC-N18 - a QC preview cut by the gateway asks for a smaller selection (UI level)', async () => {
+            mockedPreviewSamplesQcGraphs.mockRejectedValue(new ApiError(504, []));
+
+            const user = userEvent.setup();
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            const importAllButtons = await screen.findAllByRole('button', { name: /^IMPORT ALL$/i });
+            const rawImportAll = importAllButtons.find((b) => !b.hasAttribute('disabled')) ?? importAllButtons[0];
+            await user.click(rawImportAll);
+
+            expect(await screen.findByText(/took too long to compute the graphs\. Preview fewer samples at a time/i)).toBeInTheDocument();
         }, 20000);
 
         it('TC-N3 - EcoTaxa Empty State Rendering', async () => {
