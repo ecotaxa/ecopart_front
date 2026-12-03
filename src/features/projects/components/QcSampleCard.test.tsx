@@ -135,6 +135,25 @@ describe('components/QcSampleCard', () => {
         expect(fills.has('#d35643')).toBe(true); // danger[500]   — removed
     });
 
+    it('TC-AB23: the pressure graph has a legend naming the blue (kept) and red (removed) points', () => {
+        const mixed = makeSample({
+            image_depth_profile: {
+                points: [
+                    { image_index: 0, image_id: '9', depth_m: 2, is_selected: false },
+                    { image_index: 1, image_id: '10', depth_m: 5, is_selected: true },
+                ],
+                filter_first_image: '10',
+                filter_last_image: '10',
+                total_images: 2,
+                selected_images: 1,
+            },
+        });
+        render(<QcSampleCard sample={mixed} onRemove={() => {}} />);
+
+        expect(screen.getByText('images kept')).toBeInTheDocument();
+        expect(screen.getByText('images removed by filters')).toBeInTheDocument();
+    });
+
     /** md column width of each direct cell of the card's grid, tagged chart / metadata. */
     const cellWidths = (container: HTMLElement) => {
         const cells = Array.from(container.querySelector('.MuiGrid-container')!.children);
