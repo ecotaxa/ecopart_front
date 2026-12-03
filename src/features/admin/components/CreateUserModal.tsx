@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import {
     Dialog, DialogTitle, DialogContent, DialogActions,
-    Button, TextField, Autocomplete, CircularProgress, Alert, IconButton, Box,
+    Button, TextField, Autocomplete, Alert, IconButton, Box,
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import CloseIcon from "@mui/icons-material/Close";
 
 import { CountriesWrapper, type CountryOption } from "@/shared/country-wrapper";
 import { PasswordInput } from "@/shared/components/PasswordInput";
-import { useOrganisations } from "@/shared/api/referenceData.hooks";
+import { OrganisationAutocomplete } from "@/shared/components/OrganisationAutocomplete";
 import { registerUser } from "@/features/auth/api/register.api";
 import {
     isValidEmail, isValidPassword, passwordsMatch, isNonEmpty,
@@ -31,8 +31,6 @@ interface CreateUserModalProps {
  * (minus the terms checkbox, which is not relevant for an admin-created account).
  */
 export default function CreateUserModal({ open, onClose, onCreated }: CreateUserModalProps) {
-    const { data: organisationOptions = [], isPending: loadingOrganisations } = useOrganisations();
-
     const [firstName, setFirstName] = useState("");
     const [lastName, setLastName] = useState("");
     const [email, setEmail] = useState("");
@@ -146,27 +144,9 @@ export default function CreateUserModal({ open, onClose, onCreated }: CreateUser
                             />
                         </Grid>
                         <Grid size={12}>
-                            <Autocomplete
-                                freeSolo fullWidth options={organisationOptions}
-                                value={organisation}
-                                onInputChange={(_, newValue) => setOrganisation(newValue)}
-                                loading={loadingOrganisations}
-                                renderInput={(params) => (
-                                    <TextField
-                                        {...params} required label="Organisation"
-                                        slotProps={{
-                                            input: {
-                                                ...params.InputProps,
-                                                endAdornment: (
-                                                    <>
-                                                        {loadingOrganisations ? <CircularProgress size={20} /> : null}
-                                                        {params.InputProps.endAdornment}
-                                                    </>
-                                                ),
-                                            },
-                                        }}
-                                    />
-                                )}
+                            <OrganisationAutocomplete
+                                required label="Organisation"
+                                value={organisation} onChange={setOrganisation}
                             />
                         </Grid>
                         <Grid size={12}>

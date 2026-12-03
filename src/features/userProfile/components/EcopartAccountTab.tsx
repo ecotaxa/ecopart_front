@@ -4,7 +4,6 @@ import {
     Box,
     Button,
     Checkbox,
-    CircularProgress,
     Dialog,
     DialogActions,
     DialogContent,
@@ -22,7 +21,7 @@ import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 
 import InfoTooltip from "@/shared/components/InfoTooltip";
 import { PasswordInput } from "@/shared/components/PasswordInput";
-import { useOrganisations } from "@/shared/api/referenceData.hooks";
+import { OrganisationAutocomplete } from "@/shared/components/OrganisationAutocomplete";
 import { isNonEmpty } from "@/shared/utils/validation";
 import { VALIDATION_MESSAGES } from "@/shared/utils/validation/messages";
 import type { useProfilePage } from "../hooks/useProfilePage";
@@ -39,7 +38,6 @@ interface EcopartAccountTabProps {
  */
 export function EcopartAccountTab({ page }: EcopartAccountTabProps) {
     const { currentUser, user, isEditingSelf, countryOptions, navigate, profile, password, deleteAccount } = page;
-    const { data: organisationOptions = [], isPending: loadingOrganisations } = useOrganisations();
 
     return (
         <>
@@ -81,31 +79,10 @@ export function EcopartAccountTab({ page }: EcopartAccountTabProps) {
                         />
                     </Grid>
                     <Grid size={{ xs: 12 }}>
-                        {/* Same organisation list as the sign-up form (free text still allowed). */}
-                        <Autocomplete
-                            freeSolo
-                            fullWidth
-                            options={organisationOptions}
+                        <OrganisationAutocomplete
+                            label="Organisation*"
                             value={profile.organisation}
-                            onInputChange={(_, val) => profile.setOrganisation(val)}
-                            loading={loadingOrganisations}
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    label="Organisation*"
-                                    slotProps={{
-                                        input: {
-                                            ...params.InputProps,
-                                            endAdornment: (
-                                                <>
-                                                    {loadingOrganisations ? <CircularProgress size={20} /> : null}
-                                                    {params.InputProps.endAdornment}
-                                                </>
-                                            ),
-                                        },
-                                    }}
-                                />
-                            )}
+                            onChange={profile.setOrganisation}
                         />
                     </Grid>
                     <Grid size={{ xs: 12 }}>
