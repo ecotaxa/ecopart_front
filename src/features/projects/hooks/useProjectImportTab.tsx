@@ -86,6 +86,8 @@ const describeListingError = (error: unknown): string => {
     return extractErrorMessage(error, "The samples could not be listed: the server could not be reached.");
 };
 
+type ImportList = "raw" | "ecoTaxa" | "ctd";
+
 export const useProjectImportTab = (projectId: number) => {
     const queryClient = useQueryClient();
     // Every import queues a background task: tell the task grids (any page) to refresh.
@@ -160,37 +162,45 @@ export const useProjectImportTab = (projectId: number) => {
     // arriving after the tab was left, is dropped.
     const shownProjectId = useRef<number | null>(null);
 
+    // The last request of each list. The listing after an import is not awaited, so a second import
+    // can start another one of the same list: only the last answer is shown, and only it ends the
+    // loading, whatever order the answers arrive in.
+    const lastListRequest = useRef<Record<ImportList, number>>({ raw: 0, ecoTaxa: 0, ctd: 0 });
+
     // Loads one importable list. Each list settles on its own so one failing endpoint doesn't blank
     // the others, and its failure is kept to be explained in place of the grid.
     const loadList = useCallback(async <T,>(
+        list: ImportList,
         id: number,
         fetchList: (projectId: number) => Promise<T[]>,
         setItems: (items: T[]) => void,
         setLoading: (loading: boolean) => void,
         setError: (error: string | null) => void,
     ) => {
+        const request = ++lastListRequest.current[list];
+        const isLastRequest = () => shownProjectId.current === id && lastListRequest.current[list] === request;
         setLoading(true);
         setError(null);
         try {
             const items = await fetchList(id);
-            if (shownProjectId.current !== id) return;
+            if (!isLastRequest()) return;
             setItems(items || []);
         } catch (error) {
-            if (shownProjectId.current !== id) return;
+            if (!isLastRequest()) return;
             console.error("Failed to list importable samples", error);
             setItems([]);
             setError(describeListingError(error));
         } finally {
-            if (shownProjectId.current === id) setLoading(false);
+            if (isLastRequest()) setLoading(false);
         }
     }, []);
 
     const loadRawSamples = useCallback((id: number) =>
-        loadList(id, getImportableRawSamples, setRawSamples, setLoadingRaw, setRawError), [loadList]);
+        loadList("raw", id, getImportableRawSamples, setRawSamples, setLoadingRaw, setRawError), [loadList]);
     const loadEcoTaxaSamples = useCallback((id: number) =>
-        loadList(id, getImportableEcoTaxaSamples, setEcoTaxaSamples, setLoadingEcoTaxa, setEcoTaxaError), [loadList]);
+        loadList("ecoTaxa", id, getImportableEcoTaxaSamples, setEcoTaxaSamples, setLoadingEcoTaxa, setEcoTaxaError), [loadList]);
     const loadCtdSamples = useCallback((id: number) =>
-        loadList(id, getImportableCtdSamples, setCtdSamples, setLoadingCtd, setCtdError), [loadList]);
+        loadList("ctd", id, getImportableCtdSamples, setCtdSamples, setLoadingCtd, setCtdError), [loadList]);
 
     useEffect(() => {
         shownProjectId.current = projectId;

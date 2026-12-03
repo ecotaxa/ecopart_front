@@ -363,4 +363,58 @@ describe('useProjectImportTab', () => {
         expect(result.current.snackbar.severity).toBe('success');
         expect(result.current.isImporting).toBe(false);
     });
+
+    // TC-N19: the listing after an import is not awaited, so two of the same list can overlap
+    it('TC-N19: only the last of two overlapping listings is shown and ends the loading', async () => {
+        type CtdList = Awaited<ReturnType<typeof getImportableCtdSamples>>;
+        const deferred = () => {
+            let resolve!: (samples: CtdList) => void;
+            const promise = new Promise<CtdList>((settle) => { resolve = settle; });
+            return { promise, resolve };
+        };
+        const importTwice = async () => {
+            await act(async () => {
+                await result.current.handleImportCtdSamples(true);
+            });
+            await act(async () => {
+                await result.current.handleImportCtdSamples(true);
+            });
+        };
+
+        const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+        await waitFor(() => {
+            expect(result.current.ctdSamples).toHaveLength(2);
+        });
+
+        // The older answer arrives last: it is dropped.
+        const older = deferred();
+        const newer = deferred();
+        mockedGetImportableCtdSamples.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+        await importTwice();
+        await act(async () => {
+            newer.resolve([{ sample_name: 'ctd-new', file_extension: 'ctd' }]);
+        });
+        await act(async () => {
+            older.resolve([{ sample_name: 'ctd-old', file_extension: 'ctd' }]);
+        });
+        expect(result.current.ctdSamples.map((sample) => sample.sample_name)).toEqual(['ctd-new']);
+        expect(result.current.loadingCtd).toBe(false);
+
+        // The older answer arrives first: the list keeps loading until the last one.
+        const first = deferred();
+        const last = deferred();
+        mockedGetImportableCtdSamples.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise);
+        await importTwice();
+        await act(async () => {
+            first.resolve([{ sample_name: 'ctd-first', file_extension: 'ctd' }]);
+        });
+        expect(result.current.loadingCtd).toBe(true);
+        expect(result.current.ctdSamples.map((sample) => sample.sample_name)).toEqual(['ctd-new']);
+        await act(async () => {
+            last.resolve([{ sample_name: 'ctd-last', file_extension: 'ctd' }]);
+        });
+        expect(result.current.ctdSamples.map((sample) => sample.sample_name)).toEqual(['ctd-last']);
+        expect(result.current.loadingCtd).toBe(false);
+        expect(mockedImportProjectCtdSamples).toHaveBeenCalledTimes(4);
+    });
 });
