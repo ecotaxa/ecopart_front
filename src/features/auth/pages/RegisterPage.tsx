@@ -23,18 +23,13 @@ import { VALIDATION_MESSAGES } from "@/shared/utils/validation/messages";
 // Shared components
 import { AuthPageLayout } from "@/shared/components/AuthPageLayout";
 import { PasswordInput } from "@/shared/components/PasswordInput";
-
-import { useOrganisations } from "@/shared/api/referenceData.hooks";
+import { OrganisationAutocomplete } from "@/shared/components/OrganisationAutocomplete";
 
 export default function RegisterPage() {
     const [submitted, setSubmitted] = useState(false);
     // Guards against a double click creating two accounts while the request is in flight.
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
-    // Organisation names from the shared reference-data cache (an empty list on
-    // failure leaves the freeSolo input usable).
-    const { data: organisationOptions = [], isPending: loadingOrganisations } = useOrganisations();
 
     // Form Fields
     const [firstName, setFirstName] = useState("");
@@ -181,31 +176,11 @@ export default function RegisterPage() {
                 </Grid>
 
                 <Grid size={12}>
-                    <Autocomplete
-                        freeSolo
-                        fullWidth
-                        options={organisationOptions}
+                    <OrganisationAutocomplete
+                        required
+                        label="Organisation"
                         value={organisation}
-                        onInputChange={(_, newValue) => setOrganisation(newValue)}
-                        loading={loadingOrganisations}
-                        renderInput={(params) => (
-                            <TextField
-                                {...params}
-                                required
-                                label="Organisation"
-                                slotProps={{
-                                    input: {
-                                        ...params.InputProps,
-                                        endAdornment: (
-                                            <>
-                                                {loadingOrganisations ? <CircularProgress size={20} /> : null}
-                                                {params.InputProps.endAdornment}
-                                            </>
-                                        ),
-                                    },
-                                }}
-                            />
-                        )}
+                        onChange={setOrganisation}
                     />
                 </Grid>
 
