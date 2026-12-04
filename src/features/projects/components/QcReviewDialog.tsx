@@ -1,12 +1,12 @@
 import React from "react";
 import {
     Alert, AlertTitle, Box, Button, CircularProgress,
-    Dialog, DialogActions, DialogContent, DialogTitle, Typography,
+    Dialog, DialogActions, DialogContent, DialogTitle, Pagination, Typography,
 } from "@mui/material";
 import { ThemeProvider } from "@mui/material/styles";
 
 import { createEcopartTheme, ecotaxaColors } from "@/theme";
-import type { SampleQcGraphs } from "../api/projects.api";
+import { getQcPageSize, isQcSampleSettled, type QcSampleState } from "../hooks/useProjectImportTab";
 import { QcSampleCard } from "./QcSampleCard";
 
 /**
@@ -27,64 +27,95 @@ const QC_SCROLL_BOTTOM_TOLERANCE_PX = 24;
 interface QcReviewDialogProps {
     open: boolean;
     onClose: () => void;
-    /** The names that will actually be imported (drives the subtitle count). */
+    /** The names that will actually be imported, every page together (drives the subtitle and the import). */
     sampleNames: string[];
-    /** One graph dataset per importable sample. */
-    previews: SampleQcGraphs[];
-    /** Names the preview endpoint rejected: shown first, with a REMOVE button, and they block the import. */
-    notImportable: string[];
-    loading: boolean;
-    error: string | null;
+    /** Preview state per sample; a name absent from the map has not been requested yet. */
+    samples: Record<string, QcSampleState>;
+    /** Page on screen (0-based) and number of pages of the review. */
+    page: number;
+    pageCount: number;
+    /** The samples of the page on screen. */
+    pageNames: string[];
+    onPageChange: (page: number) => void;
+    /** Samples already scrolled through: the import waits for every one of them. */
+    reviewedNames: ReadonlySet<string>;
+    /** Called with the settled samples of the page on screen once its bottom has been reached. */
+    onSamplesReviewed: (names: string[]) => void;
     isImporting: boolean;
     onRemoveSample: (sampleName: string) => void;
+    /** RETRY on a sample whose graphs could not be computed. */
+    onRetrySample: (sampleName: string) => void;
     /** IMPORT & VALIDATE: import and mark every remaining sample VALIDATED. */
     onImportValidated: () => void;
     /** IMPORT & PENDING: import and leave them PENDING. */
     onImportPending: () => void;
 }
 
+/** Header of the frameless cards (loading, error, not importable): the name and REMOVE FROM IMPORT. */
+const CardHeader: React.FC<{ name: string; color?: string; onRemove: () => void; removeDisabled: boolean }> = ({ name, color, onRemove, removeDisabled }) => (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Typography variant="subtitle2" fontWeight="bold" color={color}>Sample : {name}</Typography>
+        <Button onClick={onRemove} disabled={removeDisabled} color="error" sx={{ fontWeight: 'bold' }} size="small">
+            REMOVE FROM IMPORT
+        </Button>
+    </Box>
+);
+
 /**
  * Pre-import visual quality control: the QC graphs of every sample about to be
  * imported, reviewed before the import is committed as validated or pending.
  *
+ * A long import list is reviewed page by page ({@link getQcPageSize} samples per
+ * page, `VITE_QC_PAGE_SIZE`): the graphs of a page are computed when it is shown (the next page is
+ * prepared meanwhile), while the list of samples to import stays one list for
+ * every page — removing a sample on any page removes it from the import.
+ *
  * It is a *review* screen: the import actions stay locked until the operator
- * has scrolled through every graph, i.e. reached the bottom of the scrollable
- * content. The latch is one-way — once the bottom has been seen, scrolling back
- * up (or removing a sample, which makes the content scrollable again) must not
- * re-lock the buttons — and is reset when the dialog opens or while the preview
- * is (re)loading, so a new set of samples is reviewed afresh.
+ * has scrolled to the bottom of every page once its samples are computed. A
+ * sample counts as reviewed for good once seen (going back to a page or
+ * removing a sample does not re-lock it); a new review starts from scratch.
  */
 export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
     open,
     onClose,
     sampleNames,
-    previews,
-    notImportable,
-    loading,
-    error,
+    samples,
+    page,
+    pageCount,
+    pageNames,
+    onPageChange,
+    reviewedNames,
+    onSamplesReviewed,
     isImporting,
     onRemoveSample,
+    onRetrySample,
     onImportValidated,
     onImportPending,
 }) => {
     const scrollRef = React.useRef<HTMLDivElement | null>(null);
     const contentRef = React.useRef<HTMLDivElement | null>(null);
-    const [fullyReviewed, setFullyReviewed] = React.useState(false);
+
+    // Only the samples whose result is on screen can be reviewed: a card still computing can't.
+    // Joined into a string so the callback below only changes when that set of names does, not on
+    // every response for another page.
+    const settledPageKey = pageNames.filter((name) => isQcSampleSettled(samples[name])).join("\n");
 
     const updateScrollState = React.useCallback(() => {
         const el = scrollRef.current;
-        if (!el) return;
+        if (!el || settledPageKey === "") return;
         // Content that fits without a scrollbar satisfies this immediately: there is nothing left to
         // scroll to, so nothing left to review.
         const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= QC_SCROLL_BOTTOM_TOLERANCE_PX;
-        if (atBottom) setFullyReviewed(true);
-    }, []);
+        if (atBottom) onSamplesReviewed(settledPageKey.split("\n"));
+    }, [settledPageKey, onSamplesReviewed]);
+
+    // A new page starts at its top.
+    React.useEffect(() => {
+        if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    }, [page]);
 
     React.useEffect(() => {
-        if (!open || loading) {
-            setFullyReviewed(false);
-            return;
-        }
+        if (!open) return;
         // The charts mount asynchronously (MUI X measures its container first), so the content keeps
         // growing after this effect runs: watch it and re-evaluate instead of measuring only once.
         updateScrollState();
@@ -93,16 +124,24 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
         const observer = new ResizeObserver(updateScrollState);
         observer.observe(content);
         return () => observer.disconnect();
-    }, [open, loading, previews, notImportable, updateScrollState]);
+    }, [open, page, updateScrollState]);
 
-    // Import is blocked while the preview is loading, nothing is selected, an import is in flight,
-    // any sample in the working set is not importable (it would fail the whole backend import), or
-    // the graphs have not been scrolled through yet.
-    const importActionsDisabled =
-        loading || sampleNames.length === 0 || isImporting || notImportable.length > 0 || !fullyReviewed;
-    // Validating certifies the graphs were seen: impossible when some (or all) of them could not be
-    // computed. Those samples can still be imported as pending.
-    const validateDisabled = importActionsDisabled || error !== null || previews.length < sampleNames.length;
+    const notImportable = sampleNames.filter((name) => samples[name]?.status === "notImportable");
+    const reviewedCount = sampleNames.filter((name) => reviewedNames.has(name)).length;
+    const fullyReviewed = sampleNames.length > 0 && reviewedCount === sampleNames.length;
+    const withoutGraphs = sampleNames.filter((name) => samples[name]?.status === "error").length;
+
+    // Import is blocked while nothing is selected, an import is in flight, any sample in the working
+    // set is not importable (it would fail the whole backend import), or some samples have not been
+    // scrolled through yet — on any page.
+    const importActionsDisabled = sampleNames.length === 0 || isImporting || notImportable.length > 0 || !fullyReviewed;
+    // Validating certifies the graphs were seen: impossible when some of them could not be computed.
+    // Those samples can still be imported as pending, or removed.
+    const validateDisabled = importActionsDisabled || withoutGraphs > 0;
+
+    const pageSize = getQcPageSize();
+    const firstShown = page * pageSize + 1;
+    const lastShown = page * pageSize + pageNames.length;
 
     return (
         <ThemeProvider theme={qcModalTheme}>
@@ -115,8 +154,7 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
                 <DialogContent
                     dividers
                     ref={scrollRef}
-                    // Scrolling the loading screen (a long list of names) must not count as a review.
-                    onScroll={loading ? undefined : updateScrollState}
+                    onScroll={updateScrollState}
                     sx={{ backgroundColor: 'grey.50' }}
                 >
                     {/* Wrapper measured by the ResizeObserver above: its height is what grows as the
@@ -132,71 +170,94 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
                             You are about to import <strong>{sampleNames.length}</strong> {sampleNames.length === 1 ? "sample" : "samples"} : <strong>{sampleNames.join(", ")}</strong>
                         </Typography>
 
-                        {error && (
-                            <Alert severity="warning" sx={{ mb: 3 }}>
-                                <AlertTitle>QC graphs unavailable</AlertTitle>
-                                {error}
-                                <Typography variant="body2" sx={{ mt: 1 }}>
-                                    {sampleNames.length === 1 ? "This sample" : "These samples"} can still be
-                                    imported, but without the visual quality control — import{' '}
-                                    {sampleNames.length === 1 ? "it" : "them"} as pending if you want to review{' '}
-                                    {sampleNames.length === 1 ? "it" : "them"} later.
-                                </Typography>
-                            </Alert>
+                        {pageCount > 1 && (
+                            <Typography variant="subtitle1" fontWeight="bold" sx={{ mb: 2 }}>
+                                Page {page + 1} of {pageCount} — samples {firstShown} to {lastShown} of {sampleNames.length}
+                            </Typography>
                         )}
 
-                        {loading ? (
-                            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', py: 8, gap: 2 }}>
-                                <CircularProgress />
-                                <Typography variant="body2" color="text.secondary">Computing QC graphs…</Typography>
-                            </Box>
-                        ) : (
-                            <>
-                                {/* Samples the preview endpoint rejected as not importable: no QC graphs, but
-                                    shown FIRST (they block the import) with a red border and a REMOVE button so
-                                    the operator can spot and drop them without scrolling past the chart cards. */}
-                                {notImportable.map((name) => (
+                        {pageNames.map((name) => {
+                            const state = samples[name];
+                            if (state?.status === "done") {
+                                return (
+                                    <QcSampleCard
+                                        key={name}
+                                        sample={state.graphs}
+                                        onRemove={onRemoveSample}
+                                        removeDisabled={isImporting}
+                                    />
+                                );
+                            }
+                            if (state?.status === "notImportable") {
+                                // No QC graphs: red border and a REMOVE button, since it blocks the import.
+                                return (
                                     <Box key={name} sx={{ backgroundColor: ecotaxaColors.danger[50], p: 3, borderRadius: 1, border: '2px solid', borderColor: 'error.main', mb: 3 }}>
-                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                                            <Typography variant="subtitle2" fontWeight="bold" color="error.main">Sample : {name}</Typography>
-                                            <Button
-                                                onClick={() => onRemoveSample(name)}
-                                                disabled={isImporting}
-                                                color="error"
-                                                sx={{ fontWeight: 'bold' }}
-                                                size="small"
-                                            >
-                                                REMOVE FROM IMPORT
-                                            </Button>
-                                        </Box>
+                                        <CardHeader name={name} color="error.main" onRemove={() => onRemoveSample(name)} removeDisabled={isImporting} />
                                         <Alert severity="error">
                                             This sample is not importable, so no QC preview could be generated. Remove it from the import to continue.
                                         </Alert>
                                     </Box>
-                                ))}
+                                );
+                            }
+                            if (state?.status === "error") {
+                                return (
+                                    <Box key={name} sx={{ backgroundColor: 'background.paper', p: 3, borderRadius: 1, border: '1px solid', borderColor: 'warning.main', mb: 3 }}>
+                                        <CardHeader name={name} onRemove={() => onRemoveSample(name)} removeDisabled={isImporting} />
+                                        <Alert
+                                            severity="warning"
+                                            action={<Button color="inherit" size="small" onClick={() => onRetrySample(name)} sx={{ fontWeight: 'bold' }}>RETRY</Button>}
+                                        >
+                                            <AlertTitle>QC graphs unavailable</AlertTitle>
+                                            {state.message}
+                                            <Typography variant="body2" sx={{ mt: 1 }}>
+                                                This sample can still be imported, but without the visual quality control — import it
+                                                as pending if you want to review it later.
+                                            </Typography>
+                                        </Alert>
+                                    </Box>
+                                );
+                            }
+                            // Requested (or about to be): its graphs are being computed on the server.
+                            return (
+                                <Box key={name} sx={{ backgroundColor: 'background.paper', p: 3, borderRadius: 1, border: '1px solid', borderColor: 'divider', mb: 3 }}>
+                                    <CardHeader name={name} onRemove={() => onRemoveSample(name)} removeDisabled={isImporting} />
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 4, gap: 2 }}>
+                                        <CircularProgress size={28} />
+                                        <Typography variant="body2" color="text.secondary">Computing QC graphs…</Typography>
+                                    </Box>
+                                </Box>
+                            );
+                        })}
 
-                                {previews.map((sample) => (
-                                    <QcSampleCard
-                                        key={sample.sample_name}
-                                        sample={sample}
-                                        onRemove={onRemoveSample}
-                                        removeDisabled={isImporting}
-                                    />
-                                ))}
-                            </>
+                        {pageCount > 1 && (
+                            <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2 }}>
+                                <Pagination
+                                    count={pageCount}
+                                    page={page + 1}
+                                    onChange={(_event, value) => onPageChange(value - 1)}
+                                    color="primary"
+                                    aria-label="QC review pages"
+                                />
+                            </Box>
                         )}
                     </Box>
                 </DialogContent>
                 <DialogActions sx={{ p: 3 }}>
                     {notImportable.length > 0 ? (
                         <Typography variant="caption" color="error" sx={{ mr: 'auto' }}>
-                            Remove the non-importable sample{notImportable.length > 1 ? 's' : ''} to continue.
+                            Remove the non-importable sample{notImportable.length > 1 ? 's' : ''} ({notImportable.join(", ")}) to continue.
                         </Typography>
-                    ) : !fullyReviewed && !loading && (
+                    ) : !fullyReviewed ? (
                         // Explains the disabled import buttons: without it the operator has no way to
                         // know the review gate exists.
                         <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>
-                            Scroll down through every graph to enable the import.
+                            {pageCount > 1
+                                ? `Scroll down through the graphs of every page to enable the import (${reviewedCount} of ${sampleNames.length} samples reviewed).`
+                                : "Scroll down through every graph to enable the import."}
+                        </Typography>
+                    ) : withoutGraphs > 0 && (
+                        <Typography variant="caption" color="text.secondary" sx={{ mr: 'auto' }}>
+                            {withoutGraphs} sample{withoutGraphs > 1 ? 's have' : ' has'} no QC graphs: import as pending, or remove {withoutGraphs > 1 ? 'them' : 'it'} to validate.
                         </Typography>
                     )}
                     <Button

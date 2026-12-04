@@ -4,6 +4,9 @@ FROM node:20-alpine AS builder
 # Backend URL baked into the bundle at build time (Vite reads VITE_* variables).
 ARG VITE_BACKEND_URL
 ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
+# Samples per page of the pre-import QC review; empty = the app default (100).
+ARG VITE_QC_PAGE_SIZE
+ENV VITE_QC_PAGE_SIZE=$VITE_QC_PAGE_SIZE
 
 WORKDIR /app
 
