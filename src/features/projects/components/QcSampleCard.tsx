@@ -65,12 +65,12 @@ export const QcSampleGraphs: React.FC<{ sample: SampleQcGraphs }> = ({ sample })
     });
     const pressureSeries: QcChartSeries[] = [
         {
-            label: "kept images",
+            label: "images kept",
             color: ecotaxaColors.mainblue[500],
             points: pressurePoints.filter((p) => p.kept),
         },
         {
-            label: "removed images",
+            label: "images removed by filters",
             color: ecotaxaColors.danger[500],
             points: pressurePoints.filter((p) => !p.kept),
         },
@@ -145,16 +145,16 @@ export const QcSampleGraphs: React.FC<{ sample: SampleQcGraphs }> = ({ sample })
                         xLabel="image index"
                         yLabel={yLabel}
                         height={CHART_HEIGHT}
-                        // Alone in its row: no legend slot to reserve, so the graph sits higher.
-                        reserveLegendSlot={false}
+                        // Says what the blue and red points are: images kept vs removed by the filters.
+                        showLegend
                     />
                 </Grid>
                 {/*
-                  * Pushed down by the height of the graph's title slot so the metadata blocks start
-                  * level with the plot area next to them rather than with its caption, and indented
-                  * to widen the margin on the graph's right.
+                  * Pushed down by the height of the graph's title and legend slots so the metadata
+                  * blocks start level with the plot area next to them rather than with its caption,
+                  * and indented to widen the margin on the graph's right.
                   */}
-                <Grid size={{ xs: 12, md: 12 - chartCols }} sx={{ pt: { md: `${chartMetrics.titleSlot}px` }, ...AFTER_CHART_MARGIN_SX }}>
+                <Grid size={{ xs: 12, md: 12 - chartCols }} sx={{ pt: { md: `${chartMetrics.titleSlot + chartMetrics.legendSlot}px` }, ...AFTER_CHART_MARGIN_SX }}>
                     <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 2 }}>
                         UVP image selection (original full frame)
                     </Typography>
