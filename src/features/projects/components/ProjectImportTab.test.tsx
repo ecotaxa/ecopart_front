@@ -145,8 +145,8 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             });
 
             expect(result.current.isQcModalOpen).toBe(true);
+            await waitFor(() => expect(result.current.qcSamples['raw-1']?.status).toBe('done'));
             expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledWith(77, ['raw-1']);
-            expect(result.current.qcPreviews).toHaveLength(1);
 
             // IMPORT & PENDING → validated_samples is empty.
             await act(async () => {
@@ -214,7 +214,7 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             });
 
             expect(result.current.qcSampleNames).toEqual(['raw-3']);
-            expect(result.current.qcPreviews.map((p) => p.sample_name)).toEqual(['raw-3']);
+            expect(result.current.qcPageNames).toEqual(['raw-3']);
             expect(result.current.isQcModalOpen).toBe(true);
 
             // Removing the last sample closes the modal (nothing left to import).
@@ -227,8 +227,7 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
         });
 
         it('TC-N1d - partial importability: previews the good samples, keeps the bad one removable (Hook level)', async () => {
-            // The batch endpoint rejects the whole request when any name is not importable; the good
-            // names must be re-fetched.
+            // Each sample is previewed on its own: the not-importable one only fails its own request.
             mockedPreviewSamplesQcGraphs.mockImplementation(async (_projectId, names) => {
                 if (names.includes('raw-2')) throw new Error('Samples not importable: raw-2 (already imported in this project)');
                 return names.map(mockQcGraphs);
@@ -245,16 +244,15 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
                 await result.current.handlePreImportRawSamples(false);
             });
 
-            expect(result.current.qcNotImportable).toEqual(['raw-2']);
-            expect(result.current.qcPreviews.map((p) => p.sample_name)).toEqual(['raw-1']);
-            expect(result.current.qcPreviewError).toBeNull();
+            await waitFor(() => expect(result.current.qcSamples['raw-2']?.status).toBe('notImportable'));
+            expect(result.current.qcSamples['raw-1']?.status).toBe('done');
             expect(result.current.qcSampleNames).toEqual(['raw-1', 'raw-2']);
 
             // Removing the bad sample clears the blocker.
             act(() => {
                 result.current.removeQcSample('raw-2');
             });
-            expect(result.current.qcNotImportable).toEqual([]);
+            expect(result.current.qcSamples['raw-2']).toBeUndefined();
             expect(result.current.qcSampleNames).toEqual(['raw-1']);
         });
 
@@ -324,8 +322,13 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             // grid refuses to select it and the backend would refuse the whole batch, so IMPORT ALL
             // leaves it out.
             const removeButtons = await screen.findAllByRole('button', { name: /REMOVE FROM IMPORT/i });
+            await waitFor(() => expect(document.querySelectorAll('.MuiCircularProgress-root')).toHaveLength(0));
             expect(removeButtons).toHaveLength(2);
-            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledWith(77, ['raw-1', 'raw-3']);
+            // One request per sample: none of them can outlive the proxy timeout.
+            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledWith(77, ['raw-1']);
+            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledWith(77, ['raw-3']);
+            // A single page: no pagination.
+            expect(screen.queryByRole('navigation', { name: /QC review pages/i })).not.toBeInTheDocument();
 
             // The three footer actions from the new mockup.
             expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).toBeInTheDocument();
@@ -368,15 +371,18 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             const rawImportAll = importAllButtons.find((b) => !b.hasAttribute('disabled')) ?? importAllButtons[0];
             await user.click(rawImportAll);
 
-            expect(await screen.findByText(/QC graphs unavailable/i)).toBeInTheDocument();
-            expect(screen.getByText(/raw particle data is most likely missing or unreadable/i)).toBeInTheDocument();
-            expect(screen.getByText(/_Particule\.zip/i)).toBeInTheDocument();
+            // One "unavailable" card per sample (raw-1 and raw-3), each explained.
+            await waitFor(() => expect(screen.getAllByText(/QC graphs unavailable/i)).toHaveLength(2));
+            expect(screen.getAllByText(/raw particle data is most likely missing or unreadable/i)).toHaveLength(2);
+            expect(screen.getAllByText(/_Particule\.zip/i)).toHaveLength(2);
             // The raw server string never reaches the operator.
             expect(screen.queryByText(/Cannot preview sample QC graphs/i)).not.toBeInTheDocument();
 
-            // Nothing is flagged as not-importable, so the import stays available.
-            expect(screen.queryByRole('button', { name: /REMOVE FROM IMPORT/i })).not.toBeInTheDocument();
-            expect(screen.getByRole('button', { name: /IMPORT & PENDING/i })).not.toBeDisabled();
+            // Nothing is flagged as not-importable, so the import stays available; each failed sample
+            // can be retried or removed.
+            expect(screen.getAllByRole('button', { name: /RETRY/i })).toHaveLength(2);
+            expect(screen.getAllByRole('button', { name: /REMOVE FROM IMPORT/i })).toHaveLength(2);
+            await waitFor(() => expect(screen.getByRole('button', { name: /IMPORT & PENDING/i })).not.toBeDisabled());
             // Without any graph to look at, the samples can't be certified as validated.
             expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).toBeDisabled();
         }, 20000);
@@ -414,6 +420,116 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             } finally {
                 restoreLayout();
             }
+        }, 20000);
+
+        it('TC-N19 - a long import list is previewed page by page, one sample per request (Hook level)', async () => {
+            // 12 samples = 3 pages of 5, 5 and 2.
+            const names = Array.from({ length: 12 }, (_, i) => `raw-${String(i + 1).padStart(2, '0')}`);
+            mockedGetImportableRawSamples.mockResolvedValue(names.map((sample_name) => ({ sample_name, qc_lvl1: true })));
+
+            const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+            await waitFor(() => expect(result.current.loadingRaw).toBe(false));
+
+            act(() => { result.current.handlePreImportRawSamples(true); });
+
+            expect(result.current.qcPageCount).toBe(3);
+            expect(result.current.qcPageNames).toEqual(names.slice(0, 5));
+
+            // The page on screen and the next one are fetched, one name per request; page 3 is not.
+            await waitFor(() => expect(names.slice(0, 10).every((n) => result.current.qcSamples[n]?.status === 'done')).toBe(true));
+            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledTimes(10);
+            mockedPreviewSamplesQcGraphs.mock.calls.forEach(([, requested]) => expect(requested).toHaveLength(1));
+            expect(result.current.qcSamples['raw-11']).toBeUndefined();
+
+            // Showing page 3 fetches it.
+            act(() => { result.current.setQcPage(2); });
+            expect(result.current.qcPageNames).toEqual(['raw-11', 'raw-12']);
+            await waitFor(() => expect(result.current.qcSamples['raw-12']?.status).toBe('done'));
+
+            // One import list for every page.
+            await act(async () => { await result.current.confirmAndExecuteRawImport(false); });
+            expect(mockedImportRawSamples).toHaveBeenCalledWith(77, expect.objectContaining({ samples: names }));
+        });
+
+        it('TC-N20 - only the pages around the one on screen keep their graphs (Hook level)', async () => {
+            // 20 samples = 4 pages of 5.
+            const names = Array.from({ length: 20 }, (_, i) => `raw-${String(i + 1).padStart(2, '0')}`);
+            mockedGetImportableRawSamples.mockResolvedValue(names.map((sample_name) => ({ sample_name, qc_lvl1: true })));
+
+            const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+            await waitFor(() => expect(result.current.loadingRaw).toBe(false));
+
+            act(() => { result.current.handlePreImportRawSamples(true); });
+            await waitFor(() => expect(result.current.qcSamples['raw-10']?.status).toBe('done'));
+
+            // Page 4 on screen: pages 3 and 4 keep their graphs, pages 1 and 2 drop theirs.
+            act(() => { result.current.setQcPage(3); });
+            await waitFor(() => expect(result.current.qcSamples['raw-20']?.status).toBe('done'));
+            expect(result.current.qcSamples['raw-01']).toBeUndefined();
+            expect(result.current.qcSamples['raw-06']).toBeUndefined();
+
+            // Back on page 1: its graphs are fetched again.
+            act(() => { result.current.setQcPage(0); });
+            await waitFor(() => expect(result.current.qcSamples['raw-01']?.status).toBe('done'));
+        });
+
+        it('TC-N21 - every page must be scrolled through before the import (UI level)', async () => {
+            const names = Array.from({ length: 7 }, (_, i) => `raw-${i + 1}`);
+            mockedGetImportableRawSamples.mockResolvedValue(names.map((sample_name) => ({ sample_name, qc_lvl1: true })));
+
+            const user = userEvent.setup();
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            const importAllButtons = await screen.findAllByRole('button', { name: /^IMPORT ALL$/i });
+            const rawImportAll = importAllButtons.find((b) => !b.hasAttribute('disabled')) ?? importAllButtons[0];
+            await user.click(rawImportAll);
+
+            expect(await screen.findByText(/Page 1 of 2 — samples 1 to 5 of 7/i)).toBeInTheDocument();
+
+            // JSDOM has no layout, so each page counts as scrolled once its graphs are there: page 1
+            // alone leaves 2 samples to review.
+            expect(await screen.findByText(/\(5 of 7 samples reviewed\)/i)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /IMPORT & PENDING/i })).toBeDisabled();
+            expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).toBeDisabled();
+
+            await user.click(screen.getByRole('button', { name: /go to page 2/i }));
+            expect(await screen.findByText(/Page 2 of 2 — samples 6 to 7 of 7/i)).toBeInTheDocument();
+
+            await waitFor(() => expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).not.toBeDisabled());
+            await user.click(screen.getByRole('button', { name: /IMPORT & VALIDATE/i }));
+
+            await waitFor(() => expect(mockedImportRawSamples).toHaveBeenCalledWith(
+                77,
+                expect.objectContaining({ samples: names, validated_samples: names }),
+            ));
+        }, 30000);
+
+        it('TC-N22 - a sample whose graphs failed can be retried (UI level)', async () => {
+            let failRaw1 = true;
+            mockedPreviewSamplesQcGraphs.mockImplementation(async (_projectId, names) => {
+                if (names.includes('raw-1') && failRaw1) throw new Error('Request timed out (504)');
+                return names.map(mockQcGraphs);
+            });
+
+            const user = userEvent.setup();
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            const importAllButtons = await screen.findAllByRole('button', { name: /^IMPORT ALL$/i });
+            const rawImportAll = importAllButtons.find((b) => !b.hasAttribute('disabled')) ?? importAllButtons[0];
+            await user.click(rawImportAll);
+
+            // Only raw-1 failed: raw-3 still has its graphs, and validation waits for raw-1.
+            expect(await screen.findByText(/QC graphs unavailable/i)).toBeInTheDocument();
+            await waitFor(() => expect(screen.getByRole('button', { name: /IMPORT & PENDING/i })).not.toBeDisabled());
+            expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).toBeDisabled();
+            expect(screen.getByText(/1 sample has no QC graphs/i)).toBeInTheDocument();
+
+            failRaw1 = false;
+            await user.click(screen.getByRole('button', { name: /RETRY/i }));
+
+            await waitFor(() => expect(screen.queryByText(/QC graphs unavailable/i)).not.toBeInTheDocument());
+            await waitFor(() => expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).not.toBeDisabled());
+            expect(mockedPreviewSamplesQcGraphs.mock.calls.filter(([, n]) => n[0] === 'raw-1')).toHaveLength(2);
         }, 20000);
 
         it('TC-N3 - EcoTaxa Empty State Rendering', async () => {
