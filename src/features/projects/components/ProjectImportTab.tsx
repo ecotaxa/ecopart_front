@@ -124,9 +124,9 @@ const ecoTaxaImportInfoContent = (
 export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId }) => {
     const {
         rootFolderPath,
-        rawSamples, loadingRaw, selectedRawSamples, setSelectedRawSamples, rawSelectionCount,
-        ecoTaxaSamples, loadingEcoTaxa, selectedEcoTaxaSamples, setSelectedEcoTaxaSamples, ecoTaxaSelectionCount,
-        ctdSamples, loadingCtd, selectedCtdSamples, setSelectedCtdSamples, ctdSelectionCount,
+        rawSamples, loadingRaw, rawError, retryRawSamples, selectedRawSamples, setSelectedRawSamples, rawSelectionCount,
+        ecoTaxaSamples, loadingEcoTaxa, ecoTaxaError, retryEcoTaxaSamples, selectedEcoTaxaSamples, setSelectedEcoTaxaSamples, ecoTaxaSelectionCount,
+        ctdSamples, loadingCtd, ctdError, retryCtdSamples, selectedCtdSamples, setSelectedCtdSamples, ctdSelectionCount,
         enableAutoBackup, setEnableAutoBackup,
         skipAlreadyImported, setSkipAlreadyImported,
         isImporting,
@@ -279,6 +279,26 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
         </Box>
     );
 
+    // The lists are read from the project source folder: the first one of a large project reads
+    // every sample archive, which takes minutes.
+    const LOADING_MESSAGE = "Loading samples... The first listing of a large project can take a few minutes.";
+
+    // A failed listing is not an empty one: say why, and let the operator ask again.
+    const renderListError = (message: string, onRetry: () => void) => (
+        <Box role="alert" sx={{ border: '1px dashed', borderColor: 'error.main', borderRadius: 1, p: 3, textAlign: 'center', color: 'error.main', mb: 2 }}>
+            <Typography variant="body2">{message}</Typography>
+            <Button variant="outlined" color="inherit" size="small" onClick={onRetry} sx={{ mt: 1.5 }}>
+                RETRY
+            </Button>
+        </Box>
+    );
+
+    // The empty grid: loading, failed, or really nothing to import.
+    const renderNoRows = (loading: boolean, error: string | null, onRetry: () => void) =>
+        loading ? renderEmptyState(LOADING_MESSAGE)
+            : error ? renderListError(error, onRetry)
+                : renderEmptyState("0 samples found.");
+
     return (
         <>
             <SectionCard>
@@ -324,9 +344,9 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                         </Button>
                     </Box>
 
-                    {/* Empty state: "0 samples found." */}
+                    {/* Empty state: loading, failed listing, or "0 samples found." */}
                     {rawSamples.length === 0 ? (
-                        renderEmptyState(loadingRaw ? "Loading samples..." : "0 samples found.")
+                        renderNoRows(loadingRaw, rawError, retryRawSamples)
                     ) : (
                         <Box sx={{ width: '100%', mb: 1 }}>
                             {renderSelectionBar(rawSelectionCount, () => handlePreImportRawSamples(false), rawSelectionCount === 0 || isImporting)}
@@ -372,7 +392,7 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                     </Box>
 
                     {ctdSamples.length === 0 ? (
-                        renderEmptyState(loadingCtd ? "Loading CTD samples..." : "0 samples found.")
+                        renderNoRows(loadingCtd, ctdError, retryCtdSamples)
                     ) : (
                         <Box sx={{ width: '100%', mb: 1 }}>
                             {renderSelectionBar(ctdSelectionCount, () => handleImportCtdSamples(false), ctdSelectionCount === 0 || isImporting)}
@@ -449,8 +469,8 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                                 </Typography>
                             </Box>
                         ) : ecoTaxaSamples.length === 0 ? (
-                            // Empty state: "0 samples found."
-                            renderEmptyState(loadingEcoTaxa ? "Loading samples..." : "0 samples found.")
+                            // Empty state: loading, failed listing, or "0 samples found."
+                            renderNoRows(loadingEcoTaxa, ecoTaxaError, retryEcoTaxaSamples)
                         ) : (
                             <Box sx={{ width: '100%', mb: 1 }}>
                                 {renderSelectionBar(ecoTaxaSelectionCount, () => handleImportEcoTaxaSamples(false), !ecoProjectLinked || ecoTaxaSelectionCount === 0 || isImporting, true)}
