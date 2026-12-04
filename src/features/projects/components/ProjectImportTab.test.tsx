@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -24,7 +24,7 @@ import {
     type SampleQcGraphs,
 } from '../api/projects.api';
 
-import { useProjectImportTab } from '../hooks/useProjectImportTab';
+import { chunkQcPages, DEFAULT_QC_PAGE_SIZE, getQcPageSize, useProjectImportTab } from '../hooks/useProjectImportTab';
 import { ProjectImportTab } from './ProjectImportTab';
 import { renderHookWithProviders, renderWithRouter } from '@/test/utils';
 
@@ -98,8 +98,15 @@ const stubScrollableLayout = (scrollHeight: number, clientHeight: number) => {
 };
 
 describe('I. IMPORT TAB (ProjectImportTab)', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
     beforeEach(() => {
         vi.clearAllMocks();
+        // The QC review page size comes from .env (default 100): pin it so the pagination tests
+        // below stay small whatever the local setting.
+        vi.stubEnv('VITE_QC_PAGE_SIZE', '5');
 
         mockedGetProjectById.mockResolvedValue({
             project_id: 77,
@@ -531,6 +538,20 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             await waitFor(() => expect(screen.getByRole('button', { name: /IMPORT & VALIDATE/i })).not.toBeDisabled());
             expect(mockedPreviewSamplesQcGraphs.mock.calls.filter(([, n]) => n[0] === 'raw-1')).toHaveLength(2);
         }, 20000);
+
+        it('TC-N23 - the QC review page size comes from VITE_QC_PAGE_SIZE, 100 by default', () => {
+            vi.stubEnv('VITE_QC_PAGE_SIZE', '100');
+            expect(getQcPageSize()).toBe(100);
+            vi.stubEnv('VITE_QC_PAGE_SIZE', '7');
+            expect(chunkQcPages(Array.from({ length: 15 }, (_, i) => `s${i}`)).map((p) => p.length)).toEqual([7, 7, 1]);
+
+            // Unset or not a positive integer: the default.
+            for (const value of ['', 'abc', '0', '-3', '2.5']) {
+                vi.stubEnv('VITE_QC_PAGE_SIZE', value);
+                expect(getQcPageSize()).toBe(DEFAULT_QC_PAGE_SIZE);
+            }
+            expect(DEFAULT_QC_PAGE_SIZE).toBe(100);
+        });
 
         it('TC-N3 - EcoTaxa Empty State Rendering', async () => {
             renderWithRouter(<ProjectImportTab projectId={77} />);

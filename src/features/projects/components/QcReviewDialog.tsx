@@ -6,7 +6,7 @@ import {
 import { ThemeProvider } from "@mui/material/styles";
 
 import { createEcopartTheme, ecotaxaColors } from "@/theme";
-import { isQcSampleSettled, QC_PAGE_SIZE, type QcSampleState } from "../hooks/useProjectImportTab";
+import { getQcPageSize, isQcSampleSettled, type QcSampleState } from "../hooks/useProjectImportTab";
 import { QcSampleCard } from "./QcSampleCard";
 
 /**
@@ -65,8 +65,8 @@ const CardHeader: React.FC<{ name: string; color?: string; onRemove: () => void;
  * Pre-import visual quality control: the QC graphs of every sample about to be
  * imported, reviewed before the import is committed as validated or pending.
  *
- * A long import list is reviewed page by page ({@link QC_PAGE_SIZE} samples per
- * page): the graphs of a page are computed when it is shown (the next page is
+ * A long import list is reviewed page by page ({@link getQcPageSize} samples per
+ * page, `VITE_QC_PAGE_SIZE`): the graphs of a page are computed when it is shown (the next page is
  * prepared meanwhile), while the list of samples to import stays one list for
  * every page — removing a sample on any page removes it from the import.
  *
@@ -139,8 +139,9 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
     // Those samples can still be imported as pending, or removed.
     const validateDisabled = importActionsDisabled || withoutGraphs > 0;
 
-    const firstShown = page * QC_PAGE_SIZE + 1;
-    const lastShown = page * QC_PAGE_SIZE + pageNames.length;
+    const pageSize = getQcPageSize();
+    const firstShown = page * pageSize + 1;
+    const lastShown = page * pageSize + pageNames.length;
 
     return (
         <ThemeProvider theme={qcModalTheme}>

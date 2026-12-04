@@ -65,13 +65,20 @@ const describeQcPreviewError = (error: unknown): string => {
     return message || "The graphs could not be loaded.";
 };
 
+/** Page size of the pre-import QC review when `VITE_QC_PAGE_SIZE` is unset or not a positive integer. */
+export const DEFAULT_QC_PAGE_SIZE = 100;
+
 /**
- * Samples shown per page of the pre-import QC review. The graphs of a long import list can't be
- * computed in one request (11–17 s per UVP5 sample on the server, so a big batch outlives the
- * reverse proxy timeout and the whole review used to fail): they are fetched page by page, while
+ * Samples shown per page of the pre-import QC review: `VITE_QC_PAGE_SIZE` (.env, read at build time),
+ * {@link DEFAULT_QC_PAGE_SIZE} otherwise. The graphs of a long import list can't be computed in one
+ * request (11–17 s per UVP5 sample on the server, so a big batch outlives the reverse proxy timeout
+ * and the whole review used to fail): they are fetched one sample per request, page by page, while
  * the list of samples to import stays one list shared by every page.
  */
-export const QC_PAGE_SIZE = 5;
+export const getQcPageSize = (): number => {
+    const configured = Number(import.meta.env.VITE_QC_PAGE_SIZE);
+    return Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_QC_PAGE_SIZE;
+};
 
 /** QC preview of one sample of the working set. Absent from the map = not requested yet. */
 export type QcSampleState =
@@ -86,8 +93,9 @@ export const isQcSampleSettled = (state: QcSampleState | undefined): boolean =>
     state !== undefined && state.status !== "loading";
 
 export const chunkQcPages = (names: string[]): string[][] => {
+    const pageSize = getQcPageSize();
     const pages: string[][] = [];
-    for (let i = 0; i < names.length; i += QC_PAGE_SIZE) pages.push(names.slice(i, i + QC_PAGE_SIZE));
+    for (let i = 0; i < names.length; i += pageSize) pages.push(names.slice(i, i + pageSize));
     return pages;
 };
 
