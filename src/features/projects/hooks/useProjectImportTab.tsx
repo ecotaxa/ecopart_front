@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { AlertColor } from "@mui/material";
 import type { GridRowSelectionModel } from "@mui/x-data-grid";
 
+import { ApiError } from "@/shared/api/http";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
 import { TASKS_QUERY_KEY } from "./useTasksTable";
 
@@ -62,6 +63,11 @@ const describeQcPreviewError = (error: unknown): string => {
     if (/session expired/i.test(message)) {
         return "Your session expired — sign in again to load the graphs.";
     }
+    // The preview reads each sample's raw data from the source folder, one after the other (a UVP5
+    // sample takes 10-20 s): a large selection can outlast the gateway in front of the API.
+    if (isGatewayFailure(error)) {
+        return "The server took too long to compute the graphs. Preview fewer samples at a time.";
+    }
     return message || "The graphs could not be loaded.";
 };
 
@@ -99,6 +105,23 @@ export const chunkQcPages = (names: string[]): string[][] => {
     return pages;
 };
 
+// The API is reached through a reverse proxy on the servers, which gives up on a request that runs
+// longer than its read timeout and answers 504 (nginx) or 502 (Apache) in place of the API.
+const isGatewayFailure = (error: unknown): boolean =>
+    error instanceof ApiError && (error.status === 502 || error.status === 504);
+
+// The importable lists are computed from the project source folder. The first listing of a large
+// project reads every sample archive (minutes for a hundred samples); the server finishes it even
+// after the gateway gave up and remembers the counts it read, so a retry soon answers at once.
+const describeListingError = (error: unknown): string => {
+    if (isGatewayFailure(error)) {
+        return `The server took too long to list the samples (HTTP ${(error as ApiError).status}). The first listing of a large project reads every sample archive and goes on in the background: retry in a minute or two.`;
+    }
+    return extractErrorMessage(error, "The samples could not be listed: the server could not be reached.");
+};
+
+type ImportList = "raw" | "ecoTaxa" | "ctd";
+
 export const useProjectImportTab = (projectId: number) => {
     const queryClient = useQueryClient();
     // Every import queues a background task: tell the task grids (any page) to refresh.
@@ -111,6 +134,9 @@ export const useProjectImportTab = (projectId: number) => {
     // Raw (UVP) Samples State
     const [rawSamples, setRawSamples] = useState<ImportableRawSample[]>([]);
     const [loadingRaw, setLoadingRaw] = useState(false);
+    // Why the last listing failed, shown in place of the grid with a RETRY: an empty grid would
+    // read as "nothing to import".
+    const [rawError, setRawError] = useState<string | null>(null);
 
     const [selectedRawSamples, setSelectedRawSamples] = useState<GridRowSelectionModel>({
         type: "include",
@@ -120,6 +146,7 @@ export const useProjectImportTab = (projectId: number) => {
     // EcoTaxa Samples State
     const [ecoTaxaSamples, setEcoTaxaSamples] = useState<ImportableEcoTaxaSample[]>([]);
     const [loadingEcoTaxa, setLoadingEcoTaxa] = useState(false);
+    const [ecoTaxaError, setEcoTaxaError] = useState<string | null>(null);
     const [selectedEcoTaxaSamples, setSelectedEcoTaxaSamples] = useState<GridRowSelectionModel>({
         type: "include",
         ids: new Set(),
@@ -128,6 +155,7 @@ export const useProjectImportTab = (projectId: number) => {
     // CTD Samples State
     const [ctdSamples, setCtdSamples] = useState<ImportableCtdSample[]>([]);
     const [loadingCtd, setLoadingCtd] = useState(false);
+    const [ctdError, setCtdError] = useState<string | null>(null);
     const [selectedCtdSamples, setSelectedCtdSamples] = useState<GridRowSelectionModel>({
         type: "include",
         ids: new Set(),
@@ -163,63 +191,74 @@ export const useProjectImportTab = (projectId: number) => {
     });
 
     // --- 2. LIFECYCLE & DATA FETCHING ---
+
+    // The project the tab shows now (null once it is left): an answer for another project, or one
+    // arriving after the tab was left, is dropped.
+    const shownProjectId = useRef<number | null>(null);
+
+    // The last request of each list. The listing after an import is not awaited, so a second import
+    // can start another one of the same list: only the last answer is shown, and only it ends the
+    // loading, whatever order the answers arrive in.
+    const lastListRequest = useRef<Record<ImportList, number>>({ raw: 0, ecoTaxa: 0, ctd: 0 });
+
+    // Loads one importable list. Each list settles on its own so one failing endpoint doesn't blank
+    // the others, and its failure is kept to be explained in place of the grid.
+    const loadList = useCallback(async <T,>(
+        list: ImportList,
+        id: number,
+        fetchList: (projectId: number) => Promise<T[]>,
+        setItems: (items: T[]) => void,
+        setLoading: (loading: boolean) => void,
+        setError: (error: string | null) => void,
+    ) => {
+        const request = ++lastListRequest.current[list];
+        const isLastRequest = () => shownProjectId.current === id && lastListRequest.current[list] === request;
+        setLoading(true);
+        setError(null);
+        try {
+            const items = await fetchList(id);
+            if (!isLastRequest()) return;
+            setItems(items || []);
+        } catch (error) {
+            if (!isLastRequest()) return;
+            console.error("Failed to list importable samples", error);
+            setItems([]);
+            setError(describeListingError(error));
+        } finally {
+            if (isLastRequest()) setLoading(false);
+        }
+    }, []);
+
+    const loadRawSamples = useCallback((id: number) =>
+        loadList("raw", id, getImportableRawSamples, setRawSamples, setLoadingRaw, setRawError), [loadList]);
+    const loadEcoTaxaSamples = useCallback((id: number) =>
+        loadList("ecoTaxa", id, getImportableEcoTaxaSamples, setEcoTaxaSamples, setLoadingEcoTaxa, setEcoTaxaError), [loadList]);
+    const loadCtdSamples = useCallback((id: number) =>
+        loadList("ctd", id, getImportableCtdSamples, setCtdSamples, setLoadingCtd, setCtdError), [loadList]);
+
     useEffect(() => {
-        let isMounted = true;
+        shownProjectId.current = projectId;
 
-        const fetchData = async () => {
-            setLoadingRaw(true);
-            setLoadingEcoTaxa(true);
-            setLoadingCtd(true);
-
-            // The four lists are independent: load them in parallel, each one
-            // settling on its own so one failing endpoint doesn't blank the others.
-            const [projectResult, rawResult, ecoTaxaResult, ctdResult] = await Promise.allSettled([
-                getProjectById(projectId),
-                getImportableRawSamples(projectId),
-                getImportableEcoTaxaSamples(projectId),
-                getImportableCtdSamples(projectId),
-            ]);
-            if (!isMounted) return;
-
-            if (projectResult.status === "fulfilled") {
-                setRootFolderPath(projectResult.value.root_folder_path || "No path defined");
+        getProjectById(projectId)
+            .then((project) => {
+                if (shownProjectId.current !== projectId) return;
+                setRootFolderPath(project.root_folder_path || "No path defined");
                 // Use ecotaxa_project_id to determine link status, not ecotaxa_project_name
                 // (name can be null even if project is linked)
-                setHasEcoTaxaProject(projectResult.value.ecotaxa_project_id != null);
-            } else {
-                console.error("Failed to initialize import tab:", projectResult.reason);
+                setHasEcoTaxaProject(project.ecotaxa_project_id != null);
+            })
+            .catch((error) => {
+                if (shownProjectId.current !== projectId) return;
+                console.error("Failed to initialize import tab:", error);
                 setRootFolderPath("Error loading data");
                 setHasEcoTaxaProject(false);
-            }
+            });
+        void loadRawSamples(projectId);
+        void loadEcoTaxaSamples(projectId);
+        void loadCtdSamples(projectId);
 
-            if (rawResult.status === "fulfilled") {
-                setRawSamples(rawResult.value || []);
-            } else {
-                console.error("Failed to load raw samples", rawResult.reason);
-                setRawSamples([]);
-            }
-            setLoadingRaw(false);
-
-            if (ecoTaxaResult.status === "fulfilled") {
-                setEcoTaxaSamples(ecoTaxaResult.value || []);
-            } else {
-                console.error("Failed to load ecotaxa samples (Backend Error expected)", ecoTaxaResult.reason);
-                setEcoTaxaSamples([]);
-            }
-            setLoadingEcoTaxa(false);
-
-            if (ctdResult.status === "fulfilled") {
-                setCtdSamples(ctdResult.value || []);
-            } else {
-                console.error("Failed to load CTD samples", ctdResult.reason);
-                setCtdSamples([]);
-            }
-            setLoadingCtd(false);
-        };
-
-        fetchData();
-        return () => { isMounted = false; };
-    }, [projectId]);
+        return () => { shownProjectId.current = null; };
+    }, [projectId, loadRawSamples, loadEcoTaxaSamples, loadCtdSamples]);
 
     // --- QC review pages ---
     const qcPages = chunkQcPages(qcSampleNames);
@@ -454,8 +493,10 @@ export const useProjectImportTab = (projectId: number) => {
             // Ask tasks list to refresh (some imports create tasks asynchronously)
             void refreshTaskLists();
 
-            const rawData = await getImportableRawSamples(projectId);
-            setRawSamples(rawData || []);
+            // Not awaited: the import is queued whatever the listing does, and a listing that fails
+            // (a gateway timeout on a large project) is explained in place of the grid, not as a
+            // failed import.
+            void loadRawSamples(projectId);
         } catch (error) {
             console.error(error);
             showSnackbar(extractErrorMessage(error, "Failed to import raw samples."), "error");
@@ -491,8 +532,7 @@ export const useProjectImportTab = (projectId: number) => {
             // Ask tasks list to refresh in case backend created an async task
             void refreshTaskLists();
 
-            const ecoData = await getImportableEcoTaxaSamples(projectId);
-            setEcoTaxaSamples(ecoData || []);
+            void loadEcoTaxaSamples(projectId);
         } catch (error) {
             console.error(error);
             showSnackbar(extractErrorMessage(error, "Failed to import EcoTaxa samples."), "error");
@@ -528,8 +568,7 @@ export const useProjectImportTab = (projectId: number) => {
 
             void refreshTaskLists();
 
-            const ctdData = await getImportableCtdSamples(projectId);
-            setCtdSamples(ctdData || []);
+            void loadCtdSamples(projectId);
         } catch (error) {
             console.error(error);
             showSnackbar(extractErrorMessage(error, "Failed to import CTD samples."), "error");
@@ -540,14 +579,17 @@ export const useProjectImportTab = (projectId: number) => {
 
     return {
         rootFolderPath,
-        rawSamples, loadingRaw, selectedRawSamples, setSelectedRawSamples,
+        rawSamples, loadingRaw, rawError, selectedRawSamples, setSelectedRawSamples,
         rawSelectionCount: getSelectionCount(selectedRawSamples, rawSamples.length),
+        retryRawSamples: () => void loadRawSamples(projectId),
 
-        ecoTaxaSamples, loadingEcoTaxa, selectedEcoTaxaSamples, setSelectedEcoTaxaSamples,
+        ecoTaxaSamples, loadingEcoTaxa, ecoTaxaError, selectedEcoTaxaSamples, setSelectedEcoTaxaSamples,
         ecoTaxaSelectionCount: getSelectionCount(selectedEcoTaxaSamples, ecoTaxaSamples.length),
+        retryEcoTaxaSamples: () => void loadEcoTaxaSamples(projectId),
 
-        ctdSamples, loadingCtd, selectedCtdSamples, setSelectedCtdSamples,
+        ctdSamples, loadingCtd, ctdError, selectedCtdSamples, setSelectedCtdSamples,
         ctdSelectionCount: getSelectionCount(selectedCtdSamples, ctdSamples.length),
+        retryCtdSamples: () => void loadCtdSamples(projectId),
 
         hasEcoTaxaProject,
 
