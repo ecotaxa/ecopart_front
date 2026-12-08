@@ -5,7 +5,7 @@ import PriorityHighIcon from "@mui/icons-material/PriorityHigh";
 import BlockIcon from "@mui/icons-material/Block";
 import type { GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 
-import { isExportTask, type Task } from "../api/projects.api";
+import { isExportTask, taskParamsOf, type Task } from "../api/projects.api";
 
 /**
  * Shared task-grid formatting + columns.
@@ -102,6 +102,47 @@ export const EXPORT_ARCHIVE_RETENTION_NOTE = "Export archives, and their copy in
 export const isCancellableTask = (task: Task): boolean => {
     const status = formatTaskStatus(task);
     return status === "PENDING" || status === "RUNNING";
+};
+
+/** What an import task records about a relaunch without the samples it failed on. */
+export interface ImportRelaunchInfo {
+    /** The samples the import failed on, recorded by the backend when the failure comes from them. */
+    failedSamples: string[];
+    /** The other samples of the import, those a relaunch imports. */
+    remainingSamples: string[];
+    /** The import task that relaunched this one, once relaunched. */
+    relaunchedAsTaskId: number | null;
+    /** The failed import task this one relaunches. */
+    relaunchOfTaskId: number | null;
+}
+
+const stringList = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+const taskIdParam = (value: unknown): number | null => (typeof value === "number" ? value : null);
+
+/** Null on a task that is not a sample import. */
+export const importRelaunchInfo = (task: Task): ImportRelaunchInfo | null => {
+    if ((task.task_type ?? "").trim().toUpperCase() !== "IMPORT") return null;
+    const params = taskParamsOf(task);
+    const failedSamples = stringList(params.failed_samples);
+    const failed = new Set(failedSamples);
+    return {
+        failedSamples,
+        remainingSamples: stringList(params.samples).filter((name) => !failed.has(name)),
+        relaunchedAsTaskId: taskIdParam(params.relaunched_as_task_id),
+        relaunchOfTaskId: taskIdParam(params.relaunch_of_task_id),
+    };
+};
+
+/**
+ * True when the backend accepts relaunching the task without its failed samples:
+ * a failed import that recorded them, with other samples left, not relaunched yet.
+ * Who may relaunch it (owner or admin) is checked apart.
+ */
+export const isRelaunchableImportTask = (task: Task): boolean => {
+    const info = importRelaunchInfo(task);
+    return info !== null && formatTaskStatus(task) === "ERROR" && info.failedSamples.length > 0
+        && info.remainingSamples.length > 0 && info.relaunchedAsTaskId === null;
 };
 
 /**

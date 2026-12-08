@@ -3,7 +3,7 @@ import { Link as RouterLink, useParams, useNavigate, useLocation } from "react-r
 import {
     Box, Chip, Container, Typography, Button, Tabs, Tab, Paper, Grid,
     TextField, LinearProgress, CircularProgress, Alert,
-    Stack, InputAdornment, IconButton, Tooltip
+    Stack, InputAdornment, IconButton, Tooltip, Link
 } from "@mui/material";
 
 // Icons from your custom mockup design
@@ -12,11 +12,12 @@ import TerminalIcon from "@mui/icons-material/Terminal";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DownloadIcon from "@mui/icons-material/Download";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import ReplayIcon from "@mui/icons-material/Replay";
 
 import SectionCard from "@/shared/components/SectionCard";
 import { ecotaxaColors } from "@/theme";
-import { cancelTask, deleteProjectTask, downloadTaskFile, getOneTask, getTaskLog, isExportTask, type Task, type TaskProject } from "../api/projects.api";
-import { EXPORT_ARCHIVE_RETENTION_NOTE, taskLogRetentionNote, formatTaskOwner, isActiveTask, isCancellableTask, isDeletableTask, isDownloadableTask } from "../utils/taskColumns";
+import { cancelTask, deleteProjectTask, downloadTaskFile, getOneTask, getTaskLog, isExportTask, relaunchImportWithoutFailedSamples, taskParamsOf, type Task, type TaskProject } from "../api/projects.api";
+import { EXPORT_ARCHIVE_RETENTION_NOTE, taskLogRetentionNote, formatTaskOwner, importRelaunchInfo, isActiveTask, isCancellableTask, isDeletableTask, isDownloadableTask, isRelaunchableImportTask } from "../utils/taskColumns";
 import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { useAuthStore } from "@/features/auth";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
@@ -122,10 +123,11 @@ export default function TaskDetailsPage() {
     const navState = location.state as { from?: unknown } | null;
     const backTo = typeof navState?.from === "string" ? navState.from : tasksListPath;
 
-    // Base path for this task detail, preserving project vs global context.
-    const taskDetailBase = parsedProjectId !== null
-        ? `/projects/${parsedProjectId}/tasks/${parsedTaskId}`
-        : `/tasks/${parsedTaskId}`;
+    // Path of a task detail, preserving project vs global context.
+    const taskPath = (id: number | null) => parsedProjectId !== null
+        ? `/projects/${parsedProjectId}/tasks/${id}`
+        : `/tasks/${id}`;
+    const taskDetailBase = taskPath(parsedTaskId);
 
     const handleTabChange = (_e: React.SyntheticEvent, val: number) => {
         // Carry the navigation state over so "Back to tasks list" still returns
@@ -144,6 +146,8 @@ export default function TaskDetailsPage() {
     const [isCancelling, setIsCancelling] = useState<boolean>(false);
     // Kept apart from `error`, which every successful poll clears.
     const [cancelError, setCancelError] = useState<string | null>(null);
+    const [isRelaunching, setIsRelaunching] = useState<boolean>(false);
+    const [relaunchError, setRelaunchError] = useState<string | null>(null);
     const currentUser = useAuthStore((s) => s.user);
 
     // Opening another task (the route stays mounted) drops the previous task's
@@ -156,6 +160,7 @@ export default function TaskDetailsPage() {
         setLogGone(null);
         setError(null);
         setCancelError(null);
+        setRelaunchError(null);
         setIsLoading(true);
     }
 
@@ -281,11 +286,51 @@ export default function TaskDetailsPage() {
         }
     };
 
+    // A failed import that recorded the samples it failed on: the owner or an admin relaunches it without them.
+    const relaunchInfo = task !== null ? importRelaunchInfo(task) : null;
+    const canRelaunch = task !== null && isRelaunchableImportTask(task) && currentUser !== null
+        && (currentUser.is_admin || currentUser.user_id === task.task_owner_id);
+
+    const handleRelaunchTask = async () => {
+        if (parsedTaskId === null || relaunchInfo === null) return;
+        const { failedSamples, remainingSamples } = relaunchInfo;
+        if (!(await confirmDialog({
+            title: `Relaunch task #${parsedTaskId} without its failed samples`,
+            message: (
+                <>
+                    <Typography>
+                        A new import task imports the {remainingSamples.length} other sample(s) of this task. The {failedSamples.length} sample(s) it failed on are left out:
+                    </Typography>
+                    <Box sx={{ my: 1.5, maxHeight: 160, overflow: "auto", fontFamily: "monospace", fontSize: "0.85rem", color: "text.primary" }}>
+                        {failedSamples.join(", ")}
+                    </Box>
+                    <Typography>Fix them as the task error says, then import them from the import page.</Typography>
+                </>
+            ),
+            confirmLabel: "Relaunch",
+            severity: "primary",
+        }))) return;
+
+        setIsRelaunching(true);
+        setRelaunchError(null);
+        try {
+            const relaunched = await relaunchImportWithoutFailedSamples(parsedTaskId);
+            navigate(`${taskPath(relaunched.task_id)}/general`, { state: location.state });
+        } catch (err) {
+            console.error("[Task Details] Relaunch failed:", err);
+            setRelaunchError(extractErrorMessage(err, "Failed to relaunch the import."));
+            // Relaunched meanwhile (409): show it.
+            loadTaskDetails(false);
+        } finally {
+            setIsRelaunching(false);
+        }
+    };
+
     const handleDeleteTask = async () => {
         if (parsedTaskId === null) return;
         if (!(await confirmDialog({
             title: `Delete task #${parsedTaskId}`,
-            message: `This removes the task and its log${task !== null && isExportTask(task) ? ` and its export archive${task.task_params?.out_to_ftp === true ? ", with its copy in the FTP export folder" : ""}` : ""}. It does not undo work the task already performed. This cannot be undone.`,
+            message: `This removes the task and its log${task !== null && isExportTask(task) ? ` and its export archive${taskParamsOf(task).out_to_ftp === true ? ", with its copy in the FTP export folder" : ""}` : ""}. It does not undo work the task already performed. This cannot be undone.`,
             confirmLabel: "Delete",
         }))) return;
 
@@ -371,6 +416,11 @@ export default function TaskDetailsPage() {
                                         {isDownloading ? "DOWNLOADING..." : "DOWNLOAD"}
                                     </Button>
                                 )}
+                                {canRelaunch && (
+                                    <Button variant="outlined" color="primary" size="small" sx={{ fontWeight: "bold" }} startIcon={<ReplayIcon />} onClick={handleRelaunchTask} disabled={isRelaunching}>
+                                        {isRelaunching ? "RELAUNCHING..." : "RELAUNCH WITHOUT FAILED SAMPLES"}
+                                    </Button>
+                                )}
                                 {canCancel && (
                                     <Button variant="outlined" color="warning" size="small" sx={{ fontWeight: "bold" }} onClick={handleCancelTask} disabled={isCancelling}>
                                         {isCancelling ? "CANCELLING..." : "CANCEL TASK"}
@@ -390,6 +440,22 @@ export default function TaskDetailsPage() {
                         )}
                         {cancelError && (
                             <Alert severity="error" sx={{ mb: 3 }} onClose={() => setCancelError(null)}>{cancelError}</Alert>
+                        )}
+                        {relaunchError && (
+                            <Alert severity="error" sx={{ mb: 3 }} onClose={() => setRelaunchError(null)}>{relaunchError}</Alert>
+                        )}
+                        {relaunchInfo?.relaunchedAsTaskId != null && (
+                            <Alert severity="info" sx={{ mb: 3 }}>
+                                This import was relaunched without its {relaunchInfo.failedSamples.length} failed sample(s) as{" "}
+                                <Link component={RouterLink} to={`${taskPath(relaunchInfo.relaunchedAsTaskId)}/general`} state={location.state}>task #{relaunchInfo.relaunchedAsTaskId}</Link>.
+                            </Alert>
+                        )}
+                        {relaunchInfo?.relaunchOfTaskId != null && (
+                            <Alert severity="info" sx={{ mb: 3 }}>
+                                This import relaunches{" "}
+                                <Link component={RouterLink} to={`${taskPath(relaunchInfo.relaunchOfTaskId)}/general`} state={location.state}>task #{relaunchInfo.relaunchOfTaskId}</Link>{" "}
+                                without the samples it failed on.
+                            </Alert>
                         )}
                         {task.task_status?.toUpperCase() === "CANCELLING" && (
                             <Alert severity="warning" sx={{ mb: 3 }}>
