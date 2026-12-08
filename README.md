@@ -1222,6 +1222,7 @@ The TC-QCI tests render the whole Import tab, so the real hook and the real dial
 | **TC-AB20** | Hidden markers of the line variant | `variant="line"`. | Render the chart. | One marker element per point is kept, hidden by its class. |
 | **TC-AB21** | Depth axis by default | A depth sample, or a backend that sends no `vertical_axis`. | Render the card. | The vertical axis reads "depth (m)". |
 | **TC-AB22** | Binned profile without bin size | A binned profile with no bin size. | Render the card. | The axis keeps its plain title (no "1 m bins"). |
+| **TC-AB23** | Legend of the pressure graph | A sample with kept and removed images. | Render the card. | The pressure graph has a legend: "images kept" (blue) and "images removed by filters" (red). |
 | ♿ **TC-AB12** | Readable label & empty state as text | Empty series, then a populated series. | Render, then rerender with points. | • The title caption is the readable description and "No data" is the accessible empty state.<br>• The description persists once the chart is populated. |
 | ♿ **TC-AB13** | Metadata fields label-associated & read-only | A sample card is rendered. | Inspect First image / Last image / Last used / Removed images. | Each input is label-associated, not disabled, and carries a `readonly` attribute (legible + reachable). |
 | ♿ **TC-AB14** | REMOVE FROM IMPORT keyboard-operable | A card with an `onRemove` spy. | Focus the remove button and press Enter. | • The button receives focus.<br>• `onRemove` is called with `'omer2_5'`. |
