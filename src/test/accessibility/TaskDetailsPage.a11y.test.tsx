@@ -3,12 +3,13 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Routes, Route } from 'react-router-dom';
 
-vi.mock('@/features/projects/api/projects.api', () => ({
+vi.mock('@/features/projects/api/projects.api', async (importOriginal) => ({
     getOneTask: vi.fn(),
     getTaskLog: vi.fn(),
     deleteProjectTask: vi.fn(),
     downloadTaskFile: vi.fn(),
     isExportTask: vi.fn(() => false),
+    taskParamsOf: (await importOriginal<typeof import('@/features/projects/api/projects.api')>()).taskParamsOf,
 }));
 
 import { getOneTask, getTaskLog, deleteProjectTask, type Task } from '@/features/projects/api/projects.api';

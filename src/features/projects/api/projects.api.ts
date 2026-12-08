@@ -1147,7 +1147,8 @@ export interface Task {
     task_log_expiration_utc_date_time?: string | null;
     task_progress_pct: number;
     task_progress_msg?: string;
-    task_params?: Record<string, unknown>;
+    /** JSON text as the backend sends it (read it with `taskParamsOf`), an object in older fixtures. */
+    task_params?: string | Record<string, unknown>;
     task_result?: string | null;
     task_error?: string | null;
     /** The EcoTaxa job the task started (an EcoTaxa import), null without one. Absent from an older backend. */
@@ -1342,6 +1343,30 @@ export async function waitForTask(taskId: number, options: WaitForTaskOptions = 
  */
 export async function cancelTask(taskId: number): Promise<Task> {
     return http<Task>(`/tasks/${taskId}/cancel`, {
+        method: "POST",
+    });
+}
+
+/** The parameters of a task, {} when it has none or they cannot be read. */
+export function taskParamsOf(task: Pick<Task, "task_params">): Record<string, unknown> {
+    const params = task.task_params;
+    if (typeof params === "string") {
+        try {
+            const parsed: unknown = JSON.parse(params);
+            return parsed !== null && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+        } catch {
+            return {};
+        }
+    }
+    return params ?? {};
+}
+
+/**
+ * Starts a new import of the samples of a failed import task, without the samples
+ * it failed on (task owner or admin). Returns the new import task.
+ */
+export async function relaunchImportWithoutFailedSamples(taskId: number): Promise<Task> {
+    return http<Task>(`/tasks/${taskId}/relaunch_without_failed_samples`, {
         method: "POST",
     });
 }
