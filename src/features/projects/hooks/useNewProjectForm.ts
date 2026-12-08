@@ -365,19 +365,18 @@ export const useNewProjectForm = () => {
                 members,
             };
 
-            // Only add ecotaxa fields if they actually exist to avoid sending nulls
-            // if the backend DB doesn't like them during creation.
+            // EcoTaxa fields only for a link (to the picked EcoTaxa project or a new one):
+            // with neither, none is sent and the project is created without any link.
             const instanceId = toNullableInt(values.ecoTaxa.instance);
             const accountId = toNullableInt(values.ecoTaxa.account);
+            const ecoTaxaProjectId = values.ecoTaxa.createNewProject ? null : toNullableInt(values.ecoTaxa.project);
 
-            if (values.ecoTaxa.createNewProject) {
-                payload.new_ecotaxa_project = true;
-            } else {
-                const projectId = toNullableInt(values.ecoTaxa.project);
-                if (projectId) payload.ecotaxa_project_id = projectId;
+            if (values.ecoTaxa.createNewProject || ecoTaxaProjectId) {
+                if (values.ecoTaxa.createNewProject) payload.new_ecotaxa_project = true;
+                if (ecoTaxaProjectId) payload.ecotaxa_project_id = ecoTaxaProjectId;
+                if (instanceId) payload.ecotaxa_instance_id = instanceId;
+                if (accountId) payload.ecotaxa_account_id = accountId;
             }
-            if (instanceId) payload.ecotaxa_instance_id = instanceId;
-            if (accountId) payload.ecotaxa_account_id = accountId;
 
             const createdProject = await createProject(payload as PublicProjectRequestCreationModel);
 

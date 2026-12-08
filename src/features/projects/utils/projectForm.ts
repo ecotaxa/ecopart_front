@@ -165,16 +165,11 @@ export const validateProjectForm = (
         errors.operatorName = operator.name;
         errors.operatorEmail = operator.email;
 
-        // A picked EcoTaxa account sets up a link: to the picked (or typed) EcoTaxa project, or
-        // to a new one. With neither, the backend would save the project without any link.
-        // (The account is never loaded from the backend: a project that stays linked has none.)
-        if (values.ecoTaxa.account && !values.ecoTaxa.createNewProject) {
-            const ecoTaxaProjectId = values.ecoTaxa.project.trim();
-            if (!ecoTaxaProjectId) {
-                errors.ecoTaxaProject = "Pick the EcoTaxa project to link, or choose to create a new one.";
-            } else if (!/^[1-9]\d*$/.test(ecoTaxaProjectId)) {
-                errors.ecoTaxaProject = "The EcoTaxa project ID must be a positive whole number.";
-            }
+        // The EcoTaxa link is optional: with no EcoTaxa project picked and no new one asked
+        // for, the project is saved without any link. A typed EcoTaxa project ID must be valid.
+        const ecoTaxaProjectId = values.ecoTaxa.project.trim();
+        if (!values.ecoTaxa.createNewProject && ecoTaxaProjectId && !/^[1-9]\d*$/.test(ecoTaxaProjectId)) {
+            errors.ecoTaxaProject = "The EcoTaxa project ID must be a positive whole number.";
         }
     }
 
