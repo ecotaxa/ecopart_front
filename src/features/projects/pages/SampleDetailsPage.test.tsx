@@ -100,7 +100,7 @@ describe('SampleDetailsPage', () => {
         expect(link).toHaveAttribute('href', 'https://ecotaxa.obs-vlfr.fr/prj/636?samples=4242');
     });
 
-    it('fills the CTD section and opens the import task once the backend sends it', async () => {
+    it('fills the CTD section, opens both import tasks and shows the EcoTaxa import job id once the backend sends them', async () => {
         mockApi({
             ctd_imported: true,
             ctd_original_file_name: 'tara_sbe_9c_110311_01',
@@ -109,6 +109,7 @@ describe('SampleDetailsPage', () => {
             ctd_import_task_id: 31,
             ctd_file_extension: 'ctd',
             ecotaxa_sample_task_id: 30,
+            ecotaxa_import_task_id: 32,
         }, { ...loginAsRole('member') });
         renderPage();
 
@@ -117,7 +118,9 @@ describe('SampleDetailsPage', () => {
         expect(screen.getByLabelText('Imported CTD description')).toHaveValue('01=Oxygen [ml/l]\n02=Ph');
         expect(screen.getByLabelText('File extension')).toHaveValue('ctd');
         expect(screen.getByRole('button', { name: /Open CTD import task/i })).toBeEnabled();
+        // The EcoPart import task opens, the EcoTaxa job id is shown
         expect(screen.getByRole('button', { name: /Open EcoTaxa import task/i })).toBeEnabled();
+        expect(screen.getByLabelText('EcoTaxa import job ID')).toHaveValue('30');
     });
 
     it('disables every action when the sample is neither in EcoTaxa nor linked to a CTD', async () => {

@@ -773,8 +773,10 @@ export interface SampleData {
     ecotaxa_sample_tsv_file_name?: string | null;
     ecotaxa_sample_local_folder_tsv_path?: string | null;
     ecotaxa_sample_nb_images?: number | null;
-    // The task that imported the sample in EcoTaxa (drives its "Open import task" button).
+    // EcoTaxa id of the EcoTaxa import job of the sample (an EcoTaxa job, not an EcoPart task), kept when it failed.
     ecotaxa_sample_task_id?: number | null;
+    // The EcoPart task that sent the sample to EcoTaxa (drives its "Open import task" button).
+    ecotaxa_import_task_id?: number | null;
 
     // CTD link (backend PublicSampleModel).
     ctd_station_id?: string | null;
@@ -1145,6 +1147,10 @@ export interface Task {
     task_params?: Record<string, unknown>;
     task_result?: string | null;
     task_error?: string | null;
+    /** The EcoTaxa job the task started (an EcoTaxa import), null without one. Absent from an older backend. */
+    task_ecotaxa_job_id?: number | null;
+    /** Page of that job in EcoTaxa, which EcoTaxa shows to the generic EcoPart account and to its administrators only. */
+    task_ecotaxa_job_url?: string | null;
 }
 
 export interface TaskProject {

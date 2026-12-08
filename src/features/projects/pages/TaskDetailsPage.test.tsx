@@ -86,6 +86,46 @@ describe('TaskDetailsPage (Functional)', () => {
         expect(screen.getByDisplayValue('DONE')).toBeInTheDocument(); // Status field
         expect(screen.getByDisplayValue('IMPORT')).toBeInTheDocument(); // Type field
         expect(screen.getByDisplayValue('77')).toBeInTheDocument(); // Project ID field
+        expect(screen.queryByLabelText('EcoTaxa job')).not.toBeInTheDocument();
+    });
+
+    // TC-S12: EcoTaxa import task
+    it('TC-S12: gives an admin the EcoTaxa job of an EcoTaxa import task and opens it in EcoTaxa', async () => {
+        loginAsAdmin();
+        mockedGetOneTask.mockResolvedValue(makeTask({
+            task_type: 'IMPORT_ECO_TAXA',
+            task_ecotaxa_job_id: 1234,
+            task_ecotaxa_job_url: 'https://ecotaxa.example.org/gui/job/show/1234',
+        }));
+        renderDetail();
+
+        expect(await screen.findByLabelText('EcoTaxa job')).toHaveValue('1234');
+        const link = screen.getByRole('link', { name: 'Open EcoTaxa job' });
+        expect(link).toHaveAttribute('href', 'https://ecotaxa.example.org/gui/job/show/1234');
+        expect(link).toHaveAttribute('target', '_blank');
+    });
+
+    it('TC-S12b: says so when the EcoTaxa import task started no EcoTaxa job, without link', async () => {
+        loginAsAdmin();
+        mockedGetOneTask.mockResolvedValue(makeTask({ task_type: 'IMPORT_ECO_TAXA', task_ecotaxa_job_id: null, task_ecotaxa_job_url: null }));
+        renderDetail();
+
+        expect(await screen.findByLabelText('EcoTaxa job')).toHaveValue('No EcoTaxa job started');
+        expect(screen.queryByRole('link', { name: 'Open EcoTaxa job' })).not.toBeInTheDocument();
+    });
+
+    it('TC-S12c: does not show the EcoTaxa job to a user who is not an admin', async () => {
+        loginAs(1, false);
+        mockedGetOneTask.mockResolvedValue(makeTask({
+            task_type: 'IMPORT_ECO_TAXA',
+            task_ecotaxa_job_id: 1234,
+            task_ecotaxa_job_url: 'https://ecotaxa.example.org/gui/job/show/1234',
+        }));
+        renderDetail();
+
+        expect(await screen.findByText('IMPORT_ECO_TAXA task [42]')).toBeInTheDocument();
+        expect(screen.queryByLabelText('EcoTaxa job')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Open EcoTaxa job' })).not.toBeInTheDocument();
     });
 
     // TC-S11: Exported projects
