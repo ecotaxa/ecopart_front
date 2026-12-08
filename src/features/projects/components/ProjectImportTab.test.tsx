@@ -448,6 +448,40 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             expect(await screen.findByText(/took too long to compute the graphs\. Preview fewer samples at a time/i)).toBeInTheDocument();
         }, 20000);
 
+        it('TC-N21 - the Images column shows the vignettes counted by the back, a spinner while not counted (UI level)', async () => {
+            mockedGetImportableRawSamples.mockResolvedValue([
+                // 91 images acquired between first and last: the column shows the 7 vignettes instead.
+                { sample_name: 'raw-1', qc_lvl1: true, first_image: 10, last_image: 100, vignette_number: 7 },
+                { sample_name: 'raw-2', qc_lvl1: true, first_image: 10, last_image: 100, vignette_number: null },
+                { sample_name: 'raw-3', qc_lvl1: true, first_image: 10, last_image: 100, vignette_number: 0 },
+            ]);
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            const cellOf = async (sampleName: string) =>
+                (await screen.findByText(sampleName)).closest('[role="row"]')!.querySelector('[data-field="vignette_number"]') as HTMLElement;
+            expect(await cellOf('raw-1')).toHaveTextContent(/^7$/);
+            expect(within(await cellOf('raw-2')).getByRole('progressbar', { name: /counting images/i })).toBeInTheDocument();
+            expect(await cellOf('raw-3')).toHaveTextContent(/^0$/);
+        }, 20000);
+
+        it('TC-N22 - a sample not checked yet cannot be selected, and IMPORT ALL waits for it (UI level)', async () => {
+            mockedGetImportableRawSamples.mockResolvedValue([
+                { sample_name: 'raw-1', qc_lvl1: true, vignette_number: 7 },
+                { sample_name: 'raw-2', qc_lvl1: null, vignette_number: null },
+            ]);
+            mockedGetImportableCtdSamples.mockResolvedValue([]);
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            const rowOf = async (sampleName: string) => (await screen.findByText(sampleName)).closest('[role="row"]') as HTMLElement;
+            const checked = await rowOf('raw-1');
+            const notChecked = await rowOf('raw-2');
+            expect(within(notChecked).getByRole('progressbar', { name: /checking sample/i })).toBeInTheDocument();
+            expect(within(notChecked).getByRole('checkbox')).toBeDisabled();
+            expect(within(checked).getByRole('checkbox')).toBeEnabled();
+            // The raw IMPORT ALL is the first one of the tab.
+            expect(screen.getAllByRole('button', { name: /^IMPORT ALL$/i })[0]).toBeDisabled();
+        }, 20000);
+
         it('TC-N3 - EcoTaxa Empty State Rendering', async () => {
             renderWithRouter(<ProjectImportTab projectId={77} />);
 

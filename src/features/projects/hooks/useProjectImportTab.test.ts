@@ -22,7 +22,7 @@ import {
     importProjectCtdSamples,
     previewSamplesQcGraphs,
 } from '../api/projects.api';
-import { useProjectImportTab } from './useProjectImportTab';
+import { useProjectImportTab, RAW_SAMPLES_REFRESH_MS } from './useProjectImportTab';
 import { ApiError } from '@/shared/api/http';
 import { renderHookWithProviders } from '@/test/utils';
 
@@ -416,5 +416,50 @@ describe('useProjectImportTab', () => {
         expect(result.current.ctdSamples.map((sample) => sample.sample_name)).toEqual(['ctd-last']);
         expect(result.current.loadingCtd).toBe(false);
         expect(mockedImportProjectCtdSamples).toHaveBeenCalledTimes(4);
+    });
+
+    // TC-N20: the back answers before it has checked and counted every sample, the list is asked again until it has
+    it('TC-N20: asks the raw list again until every sample is checked and counted', async () => {
+        vi.useFakeTimers();
+        try {
+            mockedGetImportableRawSamples
+                .mockResolvedValueOnce([{ sample_name: 'raw-1', qc_lvl1: true, vignette_number: 12 }, { sample_name: 'raw-2', qc_lvl1: null, vignette_number: null }])
+                .mockRejectedValueOnce(new ApiError(504, []))
+                // Checked, not counted yet: still asked again.
+                .mockResolvedValueOnce([{ sample_name: 'raw-1', qc_lvl1: true, vignette_number: 12 }, { sample_name: 'raw-2', qc_lvl1: true, vignette_number: null }])
+                .mockResolvedValueOnce([{ sample_name: 'raw-1', qc_lvl1: true, vignette_number: 12 }, { sample_name: 'raw-2', qc_lvl1: true, vignette_number: 0 }]);
+            const refresh = () => act(async () => {
+                await vi.advanceTimersByTimeAsync(RAW_SAMPLES_REFRESH_MS);
+            });
+
+            const { result } = renderHookWithProviders(() => useProjectImportTab(77));
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(0);
+            });
+            expect(result.current.rawSamples.map((sample) => sample.vignette_number)).toEqual([12, null]);
+            expect(result.current.rawSamplesBeingChecked).toBe(true);
+            expect(mockedGetImportableRawSamples).toHaveBeenCalledTimes(1);
+
+            // A failed attempt keeps the rows, without error nor loading state, and is tried again.
+            await refresh();
+            expect(mockedGetImportableRawSamples).toHaveBeenCalledTimes(2);
+            expect(result.current.rawSamples).toHaveLength(2);
+            expect(result.current.rawError).toBeNull();
+            expect(result.current.loadingRaw).toBe(false);
+
+            await refresh();
+            expect(result.current.rawSamplesBeingChecked).toBe(false);
+            expect(result.current.rawSamples.map((sample) => sample.vignette_number)).toEqual([12, null]);
+
+            await refresh();
+            expect(result.current.rawSamples.map((sample) => sample.vignette_number)).toEqual([12, 0]);
+
+            // Nothing is left to read: the list is not asked any more.
+            await refresh();
+            await refresh();
+            expect(mockedGetImportableRawSamples).toHaveBeenCalledTimes(4);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

@@ -539,8 +539,11 @@ export interface ImportableRawSample {
     first_image?: number;
     last_image?: number;
     comment?: string;
-    qc_lvl1?: boolean;
+    /** Whether the sample can be imported. `null`: not checked yet, the back checks it after it answered. */
+    qc_lvl1?: boolean | null;
     qc_lvl1_comment?: string;
+    /** Vignettes of the sample. `null`: not counted yet, the back counts them after it answered. */
+    vignette_number?: number | null;
 }
 
 export interface ImportableEcoTaxaSample {
