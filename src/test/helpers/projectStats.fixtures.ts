@@ -20,6 +20,7 @@ export const makeEmptyProjectStats = (project_id = 101): ProjectStats => ({
         time_span_over_a_year: false,
         nb_suspicious_pressures: 0,
         unfiltered_uvp5hd: false,
+        acquisition_frequencies: [],
     },
     ecotaxa: {
         linked: false,
@@ -78,6 +79,11 @@ export const makeProjectStatsFixture = (overrides: Partial<ProjectStats> = {}, n
         time_span_over_a_year: true,
         nb_suspicious_pressures: 1,
         unfiltered_uvp5hd: true,
+        acquisition_frequencies: [
+            { frequency_hz: 1, nb_samples: 40, first_sampling_utc_date_time: '1997-05-02T00:00:00.000Z', last_sampling_utc_date_time: '2009-02-27T00:00:00.000Z' },
+            { frequency_hz: 0.1, nb_samples: 14, first_sampling_utc_date_time: '2009-03-01T00:00:00.000Z', last_sampling_utc_date_time: '2010-06-15T00:00:00.000Z' },
+            { frequency_hz: null, nb_samples: 2, first_sampling_utc_date_time: null, last_sampling_utc_date_time: null },
+        ],
     },
     ecotaxa: {
         linked: true,

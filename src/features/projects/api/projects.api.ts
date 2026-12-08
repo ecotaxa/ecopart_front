@@ -746,6 +746,8 @@ export interface SampleData {
     instrument_settings_acq_gain?: number | null;
     instrument_settings_acq_threshold?: number | null;
     instrument_settings_acq_exposure?: number | null;
+    // Configured on the instrument, in Hz: a maximum on a UVP5, the frequency within a burst on a UVP6.
+    instrument_settings_acq_frequency_hz?: number | null;
     instrument_settings_acq_erase_border?: number | null;
     instrument_settings_acq_description?: string | null;
     instrument_settings_acq_task_type?: number | null;

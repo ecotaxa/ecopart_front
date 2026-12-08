@@ -124,7 +124,9 @@ export function SampleInstrumentTab({ sample }: { sample: SampleData }) {
                                 value={sample.instrument_settings_acq_vignette_roi_enlargement_ratio}
                             />
                         </FieldCell>
-                        <FieldCell />
+                        <FieldCell>
+                            <ReadOnlyField label="Acquisition frequency" value={sample.instrument_settings_acq_frequency_hz} prefix="Hz" />
+                        </FieldCell>
                         <FieldCell>
                             <ReadOnlyField label="Xsize" value={sample.instrument_settings_acq_x_size} />
                         </FieldCell>

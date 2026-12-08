@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatCompact, formatDepth, formatElapsed, formatSize, formatUtcDay, formatUtcMonth } from './statsFormat';
+import { formatCompact, formatDepth, formatElapsed, formatFrequency, formatSize, formatUtcDay, formatUtcMonth } from './statsFormat';
 
 describe('statsFormat', () => {
     it('formatCompact shortens large counts', () => {
@@ -24,6 +24,12 @@ describe('statsFormat', () => {
         expect(formatSize(81000)).toBe('81mm');
         expect(formatSize(1250)).toBe('1.3mm');
         expect(formatDepth(3056.4)).toBe('3056m');
+    });
+
+    it('formatFrequency drops the trailing zeros and float noise', () => {
+        expect(formatFrequency(25)).toBe('25 Hz');
+        expect(formatFrequency(0.1)).toBe('0.1 Hz');
+        expect(formatFrequency(0.1 + 0.2)).toBe('0.3 Hz');
     });
 
     it('formatElapsed gives the largest round unit', () => {

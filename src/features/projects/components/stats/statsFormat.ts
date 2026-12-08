@@ -19,6 +19,9 @@ export const formatUtcMonth = (value: string): string =>
 /** A size in µm, switched to mm from 1 mm ("42µm", "81mm"). */
 export const formatSize = (um: number): string => (um >= 1000 ? `${Math.round(um / 100) / 10}mm` : `${Math.round(um)}µm`);
 
+/** A frequency in Hz, without trailing zeros ("25 Hz", "0.1 Hz"). */
+export const formatFrequency = (hz: number): string => `${Number(hz.toPrecision(6))} Hz`;
+
 /** A pressure in dbar shown as a depth in metres ("3056m"). */
 export const formatDepth = (dbar: number): string => `${Math.round(dbar)}m`;
 

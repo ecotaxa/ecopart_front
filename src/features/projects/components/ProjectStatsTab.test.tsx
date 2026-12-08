@@ -74,6 +74,14 @@ describe('ProjectStatsTab', () => {
         expect(screen.getByText('Maximum sample pressure')).toBeInTheDocument();
         expect(screen.getByText('Pressure slice [db]')).toBeInTheDocument();
 
+        // Acquisition frequency: one row per configured frequency with its period and its samples, the unknown one last
+        expect(screen.getByText('Acquisition frequency')).toBeInTheDocument();
+        for (const [frequency, period, count] of [['1 Hz', 'May 1997 - February 2009', '40'], ['0.1 Hz', 'March 2009 - June 2010', '14'], ['Unknown', 'Sampling dates unknown', '2']]) {
+            const row = screen.getByText(frequency).closest('.MuiStack-root') as HTMLElement;
+            expect(within(row).getByText(period)).toBeInTheDocument();
+            expect(within(row).getByText(count)).toBeInTheDocument();
+        }
+
         // EcoTaxa: the categories, the object and sample shares, the two warnings
         expect(screen.getByText('Acartiidae')).toBeInTheDocument();
         expect(screen.getByText('Copepoda')).toBeInTheDocument();
