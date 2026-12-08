@@ -88,6 +88,13 @@ const describeListingError = (error: unknown): string => {
 
 type ImportList = "raw" | "ecoTaxa" | "ctd";
 
+// Pause before the raw list is asked again while the back still checks or counts samples.
+export const RAW_SAMPLES_REFRESH_MS = 5000;
+
+// A sample the back refused, or has not checked yet, cannot be imported.
+export const isImportableRawSample = (sample: ImportableRawSample): boolean =>
+    sample.qc_lvl1 !== false && sample.qc_lvl1 !== null;
+
 export const useProjectImportTab = (projectId: number) => {
     const queryClient = useQueryClient();
     // Every import queues a background task: tell the task grids (any page) to refresh.
@@ -197,6 +204,25 @@ export const useProjectImportTab = (projectId: number) => {
 
     const loadRawSamples = useCallback((id: number) =>
         loadList("raw", id, getImportableRawSamples, setRawSamples, setLoadingRaw, setRawError), [loadList]);
+    // The back answers the raw list before it has read the archive of each sample (QC and vignette
+    // count null) and reads them afterwards: the list is asked again until nothing is null. The rows
+    // stay shown meanwhile, without the loading state, and a failed attempt is only tried again.
+    const [rawRefreshAttempt, setRawRefreshAttempt] = useState(0);
+    useEffect(() => {
+        if (!rawSamples.some((sample) => sample.qc_lvl1 === null || sample.vignette_number === null)) return;
+        const timer = setTimeout(async () => {
+            const request = lastListRequest.current.raw;
+            const isLastRequest = () => shownProjectId.current === projectId && lastListRequest.current.raw === request;
+            try {
+                const samples = await getImportableRawSamples(projectId);
+                if (isLastRequest()) setRawSamples(samples || []);
+            } catch {
+                if (isLastRequest()) setRawRefreshAttempt((attempt) => attempt + 1);
+            }
+        }, RAW_SAMPLES_REFRESH_MS);
+        return () => clearTimeout(timer);
+    }, [rawSamples, projectId, rawRefreshAttempt]);
+
     const loadEcoTaxaSamples = useCallback((id: number) =>
         loadList("ecoTaxa", id, getImportableEcoTaxaSamples, setEcoTaxaSamples, setLoadingEcoTaxa, setEcoTaxaError), [loadList]);
     const loadCtdSamples = useCallback((id: number) =>
@@ -289,7 +315,7 @@ export const useProjectImportTab = (projectId: number) => {
     const handlePreImportRawSamples = async (importAll: boolean = false) => {
         // A sample that failed the level-1 QC can't be selected in the grid, and the
         // backend refuses the whole import when one is sent: IMPORT ALL skips them too.
-        const allRawSampleNames = rawSamples.filter((s) => s.qc_lvl1 !== false).map((s) => s.sample_name);
+        const allRawSampleNames = rawSamples.filter(isImportableRawSample).map((s) => s.sample_name);
         const names = importAll
             ? allRawSampleNames
             : getSelectedSampleNames(selectedRawSamples, allRawSampleNames);
@@ -490,6 +516,8 @@ export const useProjectImportTab = (projectId: number) => {
     return {
         rootFolderPath,
         rawSamples, loadingRaw, rawError, selectedRawSamples, setSelectedRawSamples,
+        // IMPORT ALL waits for it: it would leave out the samples not checked yet.
+        rawSamplesBeingChecked: rawSamples.some((sample) => sample.qc_lvl1 === null),
         rawSelectionCount: getSelectionCount(selectedRawSamples, rawSamples.length),
         retryRawSamples: () => void loadRawSamples(projectId),
 
