@@ -28,7 +28,7 @@ export function SampleContextTab({ project, sample, canOpenTasks = true }: Sampl
 
     const buildTaskPath = (taskId?: number | null) =>
         taskId != null && project ? `/projects/${project.project_id}/tasks/${taskId}` : null;
-    const ecoTaxaImportTaskPath = buildTaskPath(sample.ecotaxa_sample_task_id);
+    const ecoTaxaImportTaskPath = buildTaskPath(sample.ecotaxa_import_task_id);
     const ctdImportTaskPath = buildTaskPath(sample.ctd_import_task_id);
 
     return (
@@ -126,7 +126,7 @@ export function SampleContextTab({ project, sample, canOpenTasks = true }: Sampl
                             <ReadOnlyField label="Number of images" value={sample.ecotaxa_sample_nb_images} />
                         </Grid>
                         <Grid size={{ xs: 12, md: 6 }}>
-                            <ReadOnlyField label="EcoTaxa import task ID" value={sample.ecotaxa_sample_task_id} />
+                            <ReadOnlyField label="EcoTaxa import job ID" value={sample.ecotaxa_sample_task_id} />
                         </Grid>
                         <Grid size={{ xs: 12, md: 6 }} />
                         <Grid size={{ xs: 12 }}>

@@ -494,6 +494,38 @@ export default function TaskDetailsPage() {
                                                 <Grid size={{ xs: 12, md: 6 }}>
                                                     <ReadOnlyField label="Owner" value={formatTaskOwner(task.task_owner)} />
                                                 </Grid>
+                                                {/* EcoTaxa shows a job of the generic EcoPart account to the EcoTaxa administrators only */}
+                                                {task.task_type === "IMPORT_ECO_TAXA" && currentUser?.is_admin === true && (
+                                                    <Grid size={{ xs: 12, md: 6 }}>
+                                                        <TextField
+                                                            fullWidth
+                                                            label="EcoTaxa job"
+                                                            value={task.task_ecotaxa_job_id ?? "No EcoTaxa job started"}
+                                                            size="small"
+                                                            slotProps={{
+                                                                input: {
+                                                                    readOnly: true,
+                                                                    endAdornment: task.task_ecotaxa_job_url ? (
+                                                                        <InputAdornment position="end">
+                                                                            <Tooltip title="Open the job in EcoTaxa (EcoTaxa shows it to its administrators and to the EcoPart account)">
+                                                                                <IconButton
+                                                                                    size="small"
+                                                                                    edge="end"
+                                                                                    href={task.task_ecotaxa_job_url}
+                                                                                    target="_blank"
+                                                                                    rel="noopener noreferrer"
+                                                                                    aria-label="Open EcoTaxa job"
+                                                                                >
+                                                                                    <OpenInNewIcon fontSize="small" />
+                                                                                </IconButton>
+                                                                            </Tooltip>
+                                                                        </InputAdornment>
+                                                                    ) : undefined,
+                                                                },
+                                                            }}
+                                                        />
+                                                    </Grid>
+                                                )}
                                             </Grid>
                                         )}
                                     </Box>
