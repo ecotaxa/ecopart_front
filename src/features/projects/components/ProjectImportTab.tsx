@@ -49,9 +49,9 @@ const sampleImportInfoContent = (
         </Typography>
         <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
             <li>
-                In the import QC preview, confirm with <strong>"Import &amp; validate"</strong> to mark
-                the reviewed samples as visually QC-validated right away, or <strong>"Import &amp; pending"</strong>
-                {" "}to leave them pending.
+                In the import QC preview, the samples whose graphs you went through can be imported as
+                visually QC-validated right away; the others stay pending, and <strong>"Import &amp; pending"</strong>
+                {" "}leaves them all pending. A pending sample is reviewed later in its Quality checks tab.
             </li>
             <li>
                 <strong>"Enable automatic backup of the raw project at every import":</strong> also run a
@@ -132,6 +132,7 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
         isImporting,
         isQcModalOpen, setIsQcModalOpen,
         qcSampleNames, qcSamples, qcPage, qcPageCount, qcPageNames, setQcPage,
+        qcPageSize, setQcPageSize, setQcVisibleNames,
         qcReviewedNames, markQcSamplesReviewed, retryQcSample, removeQcSample,
         handlePreImportRawSamples, confirmAndExecuteRawImport, handleImportEcoTaxaSamples, handleImportCtdSamples,
         snackbar, closeSnackbar, hasEcoTaxaProject
@@ -503,13 +504,15 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                 pageCount={qcPageCount}
                 pageNames={qcPageNames}
                 onPageChange={setQcPage}
+                pageSize={qcPageSize}
+                onPageSizeChange={setQcPageSize}
                 reviewedNames={qcReviewedNames}
                 onSamplesReviewed={markQcSamplesReviewed}
+                onVisibleSamplesChange={setQcVisibleNames}
                 isImporting={isImporting}
                 onRemoveSample={removeQcSample}
                 onRetrySample={retryQcSample}
-                onImportValidated={() => confirmAndExecuteRawImport(true)}
-                onImportPending={() => confirmAndExecuteRawImport(false)}
+                onImport={confirmAndExecuteRawImport}
             />
 
             <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={closeSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>

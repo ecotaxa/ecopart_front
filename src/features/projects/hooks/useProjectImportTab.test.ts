@@ -21,8 +21,10 @@ import {
     importEcoTaxaSamples,
     importProjectCtdSamples,
     previewSamplesQcGraphs,
+    type SampleQcGraphs,
 } from '../api/projects.api';
 import { useProjectImportTab } from './useProjectImportTab';
+import { QC_LOOK_AHEAD_LIMIT } from '../utils/qcReview';
 import { ApiError } from '@/shared/api/http';
 import { renderHookWithProviders } from '@/test/utils';
 
@@ -35,19 +37,79 @@ const mockedImportEcoTaxaSamples = vi.mocked(importEcoTaxaSamples);
 const mockedImportProjectCtdSamples = vi.mocked(importProjectCtdSamples);
 const mockedPreviewSamplesQcGraphs = vi.mocked(previewSamplesQcGraphs);
 
+const PROJECT: Awaited<ReturnType<typeof getProjectById>> = {
+    project_id: 77,
+    project_title: 'Project',
+    project_acronym: 'PRJ',
+    instrument_model: 'UVP5HD',
+    ecotaxa_project_id: 123,
+    ecotaxa_project_name: 'EcoTaxa Project',
+    root_folder_path: '/data/project_77',
+};
+
+// The hook only looks at the sample name of a preview: the graphs themselves are left empty.
+const qcGraphs = (name: string): SampleQcGraphs => ({
+    sample_id: null,
+    sample_name: name,
+    instrument_model: 'UVP5HD',
+    depth_unit: 'm',
+    visual_qc_status_label: 'NOT_IMPORTED',
+    image_depth_profile: { points: [], filter_first_image: null, filter_last_image: null, total_images: 0, selected_images: 0 },
+    imaged_volume_profile: { suggested_scale: 'linear', series: [] },
+    particle_lpm_profile: { suggested_scale: 'log', series: [] },
+    black_profile: null,
+    image_filtering: { first_image: null, last_image: null, last_image_used: null, removed_images: { count: 0, percent: 0 } },
+});
+
+const sampleList = (count: number, from = 1) => Array.from({ length: count }, (_, i) => `s${from + i}`);
+
+// Lets every pending promise chain settle inside act, so that the state an answer sets is rendered
+// and the request the next effect starts is already made when this returns.
+const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+interface PendingPreview {
+    name: string;
+    answer: () => Promise<void>;
+    fail: (error: unknown) => Promise<void>;
+}
+
+// Previews answered by hand: records every sample asked for, in order, and how many requests were in
+// flight at once.
+const controlPreviews = () => {
+    const requested: string[] = [];
+    const pending: PendingPreview[] = [];
+    let maxInFlight = 0;
+    mockedPreviewSamplesQcGraphs.mockImplementation((_projectId, names) => {
+        requested.push(...names);
+        return new Promise((resolve, reject) => {
+            const settle = async (outcome: () => void) => {
+                pending.splice(pending.indexOf(entry), 1);
+                outcome();
+                await flush();
+            };
+            const entry: PendingPreview = {
+                name: names[0],
+                answer: () => settle(() => resolve(names.map(qcGraphs))),
+                fail: (error) => settle(() => reject(error)),
+            };
+            pending.push(entry);
+            maxInFlight = Math.max(maxInFlight, pending.length);
+        });
+    });
+    const answerNext = async (count = 1) => {
+        for (let i = 0; i < count && pending.length > 0; i++) await pending[0].answer();
+    };
+    const answerAll = async () => {
+        while (pending.length > 0) await pending[0].answer();
+    };
+    return { requested, pending, answerNext, answerAll, maxInFlight: () => maxInFlight };
+};
+
 describe('useProjectImportTab', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
-        mockedGetProjectById.mockResolvedValue({
-            project_id: 77,
-            project_title: 'Project',
-            project_acronym: 'PRJ',
-            instrument_model: 'UVP5HD',
-            ecotaxa_project_id: 123,
-            ecotaxa_project_name: 'EcoTaxa Project',
-            root_folder_path: '/data/project_77',
-        });
+        mockedGetProjectById.mockResolvedValue(PROJECT);
 
         mockedGetImportableRawSamples.mockResolvedValue([
             { sample_name: 'raw-1' },
@@ -106,7 +168,7 @@ describe('useProjectImportTab', () => {
         expect(result.current.isQcModalOpen).toBe(true);
 
         await act(async () => {
-            await result.current.confirmAndExecuteRawImport();
+            await result.current.confirmAndExecuteRawImport('none');
         });
 
         expect(mockedImportRawSamples).toHaveBeenCalledWith(77, {
@@ -223,7 +285,7 @@ describe('useProjectImportTab', () => {
         expect(result.current.isQcModalOpen).toBe(true);
 
         await act(async () => {
-            await result.current.confirmAndExecuteRawImport();
+            await result.current.confirmAndExecuteRawImport('none');
         });
 
         expect(mockedImportRawSamples).toHaveBeenCalledWith(77, {
@@ -353,7 +415,7 @@ describe('useProjectImportTab', () => {
             await result.current.handlePreImportRawSamples(true);
         });
         await act(async () => {
-            await result.current.confirmAndExecuteRawImport();
+            await result.current.confirmAndExecuteRawImport('none');
         });
 
         expect(mockedImportRawSamples).toHaveBeenCalledTimes(1);
@@ -416,5 +478,279 @@ describe('useProjectImportTab', () => {
         expect(result.current.ctdSamples.map((sample) => sample.sample_name)).toEqual(['ctd-last']);
         expect(result.current.loadingCtd).toBe(false);
         expect(mockedImportProjectCtdSamples).toHaveBeenCalledTimes(4);
+    });
+    describe('QC review', () => {
+        // IMPORT ALL on a raw list of `names`, once the list (and, unless told otherwise, the project) loaded.
+        const openReview = async (
+            names: string[],
+            { instrumentModel = 'UVP5HD', projectLoaded = true }: { instrumentModel?: string; projectLoaded?: boolean } = {},
+        ) => {
+            if (projectLoaded) mockedGetProjectById.mockResolvedValue({ ...PROJECT, instrument_model: instrumentModel });
+            else mockedGetProjectById.mockReturnValue(new Promise(() => {}));
+            mockedGetImportableRawSamples.mockResolvedValue(names.map((sample_name) => ({ sample_name })));
+            const hook = renderHookWithProviders(() => useProjectImportTab(77));
+            await waitFor(() => {
+                expect(hook.result.current.rawSamples).toHaveLength(names.length);
+                if (projectLoaded) expect(hook.result.current.rootFolderPath).toBe('/data/project_77');
+            });
+            act(() => {
+                hook.result.current.handlePreImportRawSamples(true);
+            });
+            return hook;
+        };
+
+        it.each([
+            ['UVP5HD', 25, 10, 3],
+            ['UVP6LP', 25, 20, 2],
+            ['UVP6HF', 201, 50, 5],
+            ['UVP6HF', 200, 20, 10],
+            ['UVP5HD', 12, 'all', 1],
+            ['UVP6LP', 12, 'all', 1],
+        ] as const)('TC-QCH1: a review of %s with %i samples opens with pages of %s', async (instrumentModel, count, pageSize, pageCount) => {
+            controlPreviews();
+            const { result } = await openReview(sampleList(count), { instrumentModel });
+
+            expect(result.current.qcPageSize).toBe(pageSize);
+            expect(result.current.qcPageCount).toBe(pageCount);
+            expect(result.current.qcPage).toBe(0);
+            expect(result.current.qcPageNames).toEqual(sampleList(pageSize === 'all' ? count : pageSize));
+        });
+
+        it('TC-QCH1b: a review opened before the project has loaded takes the default of an unknown instrument', async () => {
+            controlPreviews();
+            const { result } = await openReview(sampleList(25), { projectLoaded: false });
+
+            expect(result.current.rootFolderPath).toBe('Loading...');
+            expect(result.current.qcPageSize).toBe(10);
+        });
+
+        it('TC-QCH2: asks the graphs one sample at a time, in list order, past the next page down to the last sample', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(25));
+
+            expect(previews.requested).toEqual(['s1']);
+            await flush();
+            expect(previews.requested).toEqual(['s1']);
+            expect(result.current.qcSamples).toEqual({ s1: { status: 'loading' } });
+
+            await previews.answerNext();
+            expect(previews.requested).toEqual(['s1', 's2']);
+            expect(result.current.qcSamples.s1.status).toBe('done');
+
+            await previews.answerAll();
+            expect(previews.requested).toEqual(sampleList(25));
+            expect(previews.maxInFlight()).toBe(1);
+            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledTimes(25);
+            mockedPreviewSamplesQcGraphs.mock.calls.forEach(([projectId, names]) => {
+                expect(projectId).toBe(77);
+                expect(names).toHaveLength(1);
+            });
+            expect(sampleList(25).every((name) => result.current.qcSamples[name]?.status === 'done')).toBe(true);
+
+            await flush();
+            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledTimes(25);
+        });
+
+        it('TC-QCH3: keeps the graphs computed earlier when the operator goes to a far page and back', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(25));
+
+            // Page 1 computed, s11 in flight.
+            await previews.answerNext(10);
+            expect(previews.requested).toEqual(sampleList(11));
+
+            act(() => result.current.setQcPage(2));
+            await previews.answerNext(6);
+            // Then the look-ahead goes on from the start of the list: s12 is in flight.
+            expect(previews.requested).toEqual([...sampleList(11), ...sampleList(5, 21), 's12']);
+
+            act(() => result.current.setQcPage(0));
+            await flush();
+            expect(sampleList(10).every((name) => result.current.qcSamples[name]?.status === 'done')).toBe(true);
+            expect(result.current.qcSamples.s21.status).toBe('done');
+
+            await previews.answerAll();
+            expect(mockedPreviewSamplesQcGraphs).toHaveBeenCalledTimes(25);
+            expect(new Set(previews.requested).size).toBe(25);
+            expect(sampleList(25).every((name) => result.current.qcSamples[name]?.status === 'done')).toBe(true);
+        });
+
+        it('TC-QCH4: a later page is asked for first, then the pages after it, then the ones before from the start', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(35));
+
+            act(() => result.current.setQcPage(2));
+            await previews.answerAll();
+
+            expect(previews.requested).toEqual(['s1', ...sampleList(10, 21), ...sampleList(5, 31), ...sampleList(19, 2)]);
+            expect(previews.maxInFlight()).toBe(1);
+        });
+
+        it('TC-QCH5: the samples reported visible are asked for first, and the same names again change nothing', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(12));
+            expect(result.current.qcPageSize).toBe('all');
+            const setVisible = result.current.setQcVisibleNames;
+
+            // renderHook updates result.current only when a render is committed: the same object
+            // means the state kept its identity and the dialog was not rendered again.
+            act(() => result.current.setQcVisibleNames(['s8', 's9']));
+            const afterReport = result.current;
+            act(() => result.current.setQcVisibleNames(['s8', 's9']));
+            expect(result.current).toBe(afterReport);
+
+            await previews.answerAll();
+            expect(previews.requested).toEqual(['s1', 's8', 's9', 's10', 's11', 's12', 's2', 's3', 's4', 's5', 's6', 's7']);
+            expect(result.current.setQcVisibleNames).toBe(setVisible);
+        });
+
+        it('TC-QCH5b: visible names left from another page are ignored, the page shown is asked for from its top', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(25));
+
+            act(() => result.current.setQcVisibleNames(['s3', 's4']));
+            act(() => result.current.setQcPage(1));
+            await previews.answerNext(3);
+
+            expect(previews.requested).toEqual(['s1', 's11', 's12', 's13']);
+        });
+
+        it('TC-QCH6: a new page size shows the page holding the sample the operator is looking at', async () => {
+            controlPreviews();
+            const { result } = await openReview(sampleList(25));
+            const setSize = (size: Parameters<typeof result.current.setQcPageSize>[0]) =>
+                act(() => result.current.setQcPageSize(size));
+
+            // Nothing reported visible: the first sample of the page shown (s11) stays on screen.
+            act(() => result.current.setQcPage(1));
+            setSize(5);
+            expect(result.current.qcPageSize).toBe(5);
+            expect(result.current.qcPage).toBe(2);
+            expect(result.current.qcPageNames).toEqual(sampleList(5, 11));
+
+            act(() => result.current.setQcVisibleNames(['s13', 's14']));
+            setSize(20);
+            expect(result.current.qcPage).toBe(0);
+            expect(result.current.qcPageNames).toContain('s13');
+
+            act(() => result.current.setQcVisibleNames(['s17', 's18']));
+            setSize(5);
+            expect(result.current.qcPage).toBe(3);
+            expect(result.current.qcPageNames).toEqual(sampleList(5, 16));
+
+            setSize('all');
+            expect(result.current.qcPage).toBe(0);
+            expect(result.current.qcPageCount).toBe(1);
+            expect(result.current.qcPageNames).toEqual(sampleList(25));
+
+            act(() => result.current.setQcVisibleNames(['s23', 's24']));
+            setSize(10);
+            expect(result.current.qcPage).toBe(2);
+            expect(result.current.qcPageNames).toEqual(sampleList(5, 21));
+
+            // s3 is not on the page shown: the first sample of the page (s21) is the one kept.
+            act(() => result.current.setQcVisibleNames(['s3']));
+            setSize(5);
+            expect(result.current.qcPage).toBe(4);
+            expect(result.current.qcPageNames).toEqual(sampleList(5, 21));
+        });
+
+        it('TC-QCH7: the three imports validate the reviewed samples with graphs, all of them, or none', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(4));
+
+            await previews.answerNext();
+            await previews.pending[0].fail(new Error('read failure'));
+            await previews.answerAll();
+            expect(result.current.qcSamples.s2.status).toBe('error');
+
+            // s4 is not reviewed; s2 was, but only its error was on screen.
+            act(() => result.current.markQcSamplesReviewed(['s1', 's2', 's3']));
+
+            for (const validation of ['reviewed', 'all', 'none'] as const) {
+                await act(async () => {
+                    await result.current.confirmAndExecuteRawImport(validation);
+                });
+            }
+
+            const sent = mockedImportRawSamples.mock.calls.map(([, payload]) => payload);
+            expect(sent.map((payload) => payload.samples)).toEqual([sampleList(4), sampleList(4), sampleList(4)]);
+            expect(sent.map((payload) => payload.validated_samples)).toEqual([['s1', 's3'], sampleList(4), []]);
+            expect(result.current.isQcModalOpen).toBe(false);
+        });
+
+        it('TC-QCH8: closing the dialog stops the requests, and a new review starts from scratch', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(25));
+            await previews.answerNext(2);
+            act(() => {
+                result.current.setQcPage(2);
+                result.current.setQcPageSize(5);
+                result.current.setQcVisibleNames(['s23']);
+                result.current.markQcSamplesReviewed(['s1', 's2']);
+            });
+
+            act(() => result.current.setIsQcModalOpen(false));
+            await previews.answerAll();
+            await flush();
+            expect(previews.requested).toEqual(['s1', 's2', 's3']);
+
+            act(() => result.current.setSelectedRawSamples({ type: 'include', ids: new Set(sampleList(12)) }));
+            act(() => result.current.handlePreImportRawSamples(false));
+
+            expect(result.current.isQcModalOpen).toBe(true);
+            expect(result.current.qcSampleNames).toEqual(sampleList(12));
+            expect(result.current.qcPageSize).toBe('all');
+            expect(result.current.qcPage).toBe(0);
+            expect(result.current.qcReviewedNames.size).toBe(0);
+            expect(result.current.qcSamples).toEqual({ s1: { status: 'loading' } });
+            expect(previews.requested).toEqual(['s1', 's2', 's3', 's1']);
+
+            await previews.answerAll();
+            expect(previews.requested).toEqual(['s1', 's2', 's3', ...sampleList(12)]);
+        });
+
+        it('TC-QCH9: an answer for the previous review is dropped', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(3));
+            const previousReviewRequest = previews.pending[0];
+
+            act(() => result.current.handlePreImportRawSamples(true));
+            expect(previews.requested).toEqual(['s1', 's1']);
+
+            await previousReviewRequest.answer();
+            expect(result.current.qcSamples).toEqual({ s1: { status: 'loading' } });
+            expect(previews.requested).toEqual(['s1', 's1']);
+
+            await previews.answerAll();
+            expect(previews.requested).toEqual(['s1', 's1', 's2', 's3']);
+            expect(sampleList(3).every((name) => result.current.qcSamples[name]?.status === 'done')).toBe(true);
+        });
+
+        it('TC-QCH10: the look-ahead pauses at the limit of samples not reviewed yet and resumes as they are reviewed', async () => {
+            const count = QC_LOOK_AHEAD_LIMIT + 5;
+            const asked = () => mockedPreviewSamplesQcGraphs.mock.calls.length;
+            // Answered at once: the requests chain on their own while waitFor polls.
+            mockedPreviewSamplesQcGraphs.mockImplementation(async (_projectId, names) => names.map(qcGraphs));
+            const { result } = await openReview(sampleList(count), { instrumentModel: 'UVP6HF' });
+            expect(result.current.qcPageSize).toBe(50);
+
+            await waitFor(() => expect(asked()).toBe(QC_LOOK_AHEAD_LIMIT), { timeout: 20000 });
+            await flush();
+            expect(asked()).toBe(QC_LOOK_AHEAD_LIMIT);
+            expect(Object.keys(result.current.qcSamples)).toEqual(sampleList(QC_LOOK_AHEAD_LIMIT));
+
+            act(() => result.current.markQcSamplesReviewed(['s1', 's2', 's3']));
+            await waitFor(() => expect(asked()).toBe(QC_LOOK_AHEAD_LIMIT + 3), { timeout: 5000 });
+            await flush();
+            expect(asked()).toBe(QC_LOOK_AHEAD_LIMIT + 3);
+            expect(Object.keys(result.current.qcSamples)).toEqual(sampleList(QC_LOOK_AHEAD_LIMIT + 3));
+
+            // The last page is on screen: its samples are asked for although the look-ahead is paused.
+            act(() => result.current.setQcPage(result.current.qcPageCount - 1));
+            await waitFor(() => expect(asked()).toBe(count), { timeout: 5000 });
+            expect(sampleList(count).every((name) => result.current.qcSamples[name]?.status === 'done')).toBe(true);
+            expect(new Set(mockedPreviewSamplesQcGraphs.mock.calls.map(([, names]) => names[0])).size).toBe(count);
+        }, 30000);
     });
 });
