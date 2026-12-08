@@ -213,15 +213,16 @@ export const useProjectMetadataTab = (projectId: number) => {
             // EcoTaxa account and rejects an EcoTaxa project that is already linked,
             // this one included), so they are only sent when the link changes. A
             // project that stays linked sends none of them. The account is never
-            // loaded from the backend, so a selected account means the user set up
-            // a new link (or a creation) on a project that has none.
+            // loaded from the backend, so a selected account with an EcoTaxa project
+            // (or a creation) means the user set up a new link on a project that has
+            // none. An account alone sets up nothing: the link is optional.
             const ecoTaxaAccountId = toNullableInt(values.ecoTaxa.account);
             const ecoTaxaProjectId = toNullableInt(values.ecoTaxa.project);
-            const isNewEcoTaxaLink = !linkedEcoTaxaProject && ecoTaxaAccountId !== null;
+            const isNewEcoTaxaLink = !linkedEcoTaxaProject && ecoTaxaAccountId !== null
+                && (values.ecoTaxa.createNewProject || ecoTaxaProjectId !== null);
 
             if (isNewEcoTaxaLink) {
-                // validateProjectForm made sure a new link has an EcoTaxa project ID or creates one:
-                // a null project id would be read as an unlink request.
+                // Never a null project id here: it would be read as an unlink request.
                 payload.ecotaxa_instance_id = toNullableInt(values.ecoTaxa.instance);
                 payload.ecotaxa_account_id = ecoTaxaAccountId;
                 if (values.ecoTaxa.createNewProject) {

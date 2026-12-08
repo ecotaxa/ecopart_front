@@ -234,12 +234,35 @@ describe('useNewProjectForm Hook (Unit)', () => {
         expect(result.current.snackbar.severity).toBe('error');
     });
 
-    // TC-L11: an EcoTaxa account picked without "create a new project" needs the ID of the project to link
-    it('TC-L11: should require a valid EcoTaxa project ID when linking an existing EcoTaxa project', async () => {
+    // TC-L11: a typed EcoTaxa project ID must be a valid one
+    it('TC-L11: should refuse an invalid EcoTaxa project ID when linking an existing EcoTaxa project', async () => {
         let created = false;
         server.use(
             http.post('*/projects', () => {
                 created = true;
+                return HttpResponse.json({ project_id: 5 });
+            })
+        );
+        const { result } = renderHook(() => useNewProjectForm());
+
+        act(() => {
+            fillValidValues(result.current.updateField);
+            result.current.updateField('ecoTaxa', { instance: '1', account: '7', createNewProject: false, project: '16188abc' });
+        });
+        await act(async () => {
+            await result.current.handleSubmit();
+        });
+        expect(result.current.errors.ecoTaxaProject).toBe('The EcoTaxa project ID must be a positive whole number.');
+        expect(created).toBe(false);
+    });
+
+    // TC-L11b: the EcoTaxa link is optional: no new EcoTaxa project and none picked = no link,
+    // even with the account preselected
+    it('TC-L11b: should create the project without any EcoTaxa field when no EcoTaxa project is picked or created', async () => {
+        let body: Record<string, unknown> | null = null;
+        server.use(
+            http.post('*/projects', async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>;
                 return HttpResponse.json({ project_id: 5 });
             })
         );
@@ -252,16 +275,12 @@ describe('useNewProjectForm Hook (Unit)', () => {
         await act(async () => {
             await result.current.handleSubmit();
         });
-        expect(result.current.errors.ecoTaxaProject).toBe('Pick the EcoTaxa project to link, or choose to create a new one.');
 
-        act(() => {
-            result.current.updateField('ecoTaxa', { project: '16188abc' });
-        });
-        await act(async () => {
-            await result.current.handleSubmit();
-        });
-        expect(result.current.errors.ecoTaxaProject).toBe('The EcoTaxa project ID must be a positive whole number.');
-        expect(created).toBe(false);
+        expect(result.current.errors.ecoTaxaProject).toBeUndefined();
+        expect(body).not.toBeNull();
+        for (const field of ['ecotaxa_project_id', 'ecotaxa_instance_id', 'ecotaxa_account_id', 'new_ecotaxa_project']) {
+            expect(body).not.toHaveProperty(field);
+        }
     });
 
     // TC-L12: the typed EcoTaxa project is linked, no new EcoTaxa project is asked for
