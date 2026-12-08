@@ -442,6 +442,29 @@ describe('I. IMPORT TAB (ProjectImportTab)', () => {
             await waitFor(() => expect(screen.queryByRole('dialog', { name: /visual quality control and import/i })).not.toBeInTheDocument());
         }, 20000);
 
+        it('TC-QCI7 - a reviewed sample kept pending is imported as pending, the other one validated', async () => {
+            const user = userEvent.setup();
+            renderWithRouter(<ProjectImportTab projectId={77} />);
+
+            await openReviewWithImportAll(user);
+            expect(await screen.findByText('2 of 2 samples reviewed')).toBeInTheDocument();
+
+            await user.click(within(cardOf('raw-3') as HTMLElement).getByRole('button', { name: 'KEEP PENDING' }));
+
+            // "Validate" would no longer be true: the button says what the import does.
+            await waitFor(() => expect(footerLabels()).toEqual(['IMPORT : 1 VALIDATED, 1 PENDING', 'IMPORT & PENDING', 'CANCEL IMPORT']));
+            expect(within(cardOf('raw-3') as HTMLElement).getByRole('button', { name: 'UNDO KEEP PENDING' })).toBeInTheDocument();
+            expect(screen.getByText('2 of 2 samples reviewed')).toBeInTheDocument();
+
+            // Everything has been dealt with: no confirmation.
+            await user.click(screen.getByRole('button', { name: 'IMPORT : 1 VALIDATED, 1 PENDING' }));
+            await waitFor(() => expect(mockedImportRawSamples).toHaveBeenCalledWith(77, expect.objectContaining({
+                samples: ['raw-1', 'raw-3'],
+                validated_samples: ['raw-1'],
+            })));
+            expect(screen.queryByRole('dialog', { name: CONFIRMATION_TITLE })).not.toBeInTheDocument();
+        }, 20000);
+
         it('TC-QCI2 - a partial review counts the reviewed samples, and the mixed import validates exactly them once confirmed', async () => {
             const names = ['raw-1', 'raw-2', 'raw-3', 'raw-4'];
             mockedGetImportableRawSamples.mockResolvedValue(importableRows(names));

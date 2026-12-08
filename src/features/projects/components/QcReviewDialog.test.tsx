@@ -35,6 +35,8 @@ const makeProps = (overrides: Partial<DialogProps> = {}): DialogProps => {
         isImporting: false,
         onRemoveSample: vi.fn(),
         onRetrySample: vi.fn(),
+        keptPendingNames: new Set(),
+        onKeepSamplePending: vi.fn(),
         onImport: vi.fn(),
         ...overrides,
     };
@@ -326,6 +328,60 @@ describe('components/QcReviewDialog', () => {
             expect(confirmation).toHaveTextContent('1 reviewed sample has no QC graphs and will be imported as pending too.');
             await user.click(within(confirmation).getByRole('button', { name: 'IMPORT' }));
             await waitFor(() => expect(props.onImport).toHaveBeenCalledWith('reviewed'));
+        });
+
+        it('TC-QCD17 - KEEP PENDING on a card keeps a reviewed sample out of every validation, and the buttons say so', async () => {
+            const names = sampleList(5);
+            const [first, second, third, , last] = names;
+            // s-05 is still computing: only a card with graphs can be kept pending.
+            const samples = { ...allDone(names.slice(0, 4)), [last]: { status: 'loading' } as QcSampleState };
+            const props = makeProps({ sampleNames: names, samples, reviewedNames: new Set([first, second, third]) });
+            const user = userEvent.setup();
+            const { rerenderDialog } = renderDialog(props);
+
+            expect(within(wrapperOf(last)).queryByRole('button', { name: 'KEEP PENDING' })).not.toBeInTheDocument();
+            await user.click(within(wrapperOf(second)).getByRole('button', { name: 'KEEP PENDING' }));
+            expect(props.onKeepSamplePending).toHaveBeenLastCalledWith(second, true);
+
+            // s-02 reviewed then kept pending, s-04 kept pending without its end having been on screen.
+            const kept = { ...props, keptPendingNames: new Set([second, names[3]]) };
+            rerenderDialog(kept);
+            expect(within(wrapperOf(second)).getAllByText('Kept pending').length).toBeGreaterThan(0);
+            expect(within(wrapperOf(second)).queryByText('Reviewed')).not.toBeInTheDocument();
+            expect(within(wrapperOf(first)).getByText('Reviewed')).toBeInTheDocument();
+            // Both count as dealt with; 2 samples left to validate among the reviewed, 3 with "all".
+            expect(screen.getByText('4 of 5 samples reviewed')).toBeInTheDocument();
+            expect(footerLabels()).toEqual([
+                'IMPORT : 2 VALIDATED, 3 PENDING', 'IMPORT & VALIDATE ALL EXCEPT 2 KEPT PENDING', 'IMPORT & PENDING', 'CANCEL IMPORT',
+            ]);
+
+            await user.click(screen.getByRole('button', { name: 'IMPORT & VALIDATE ALL EXCEPT 2 KEPT PENDING' }));
+            let confirmation = await findConfirmation();
+            expect(confirmation).toHaveTextContent('1 of 5 samples has not been reviewed. This import marks every other sample as validated, including the one whose graphs you have not looked at. The 2 samples you kept pending stay pending.');
+            await user.click(within(confirmation).getByRole('button', { name: 'VALIDATE THE OTHERS AND IMPORT' }));
+            await waitFor(() => expect(props.onImport).toHaveBeenLastCalledWith('all'));
+            await confirmationClosed();
+
+            await user.click(screen.getByRole('button', { name: 'IMPORT : 2 VALIDATED, 3 PENDING' }));
+            confirmation = await findConfirmation();
+            expect(confirmation).toHaveTextContent('The 2 reviewed samples will be imported as validated. The 2 samples you kept pending stay pending.');
+            await user.click(within(confirmation).getByRole('button', { name: 'KEEP REVIEWING' }));
+            await confirmationClosed();
+
+            await user.click(within(wrapperOf(second)).getByRole('button', { name: 'UNDO KEEP PENDING' }));
+            expect(props.onKeepSamplePending).toHaveBeenLastCalledWith(second, false);
+
+            // Every sample dealt with, one kept pending: the mixed button alone says what is validated,
+            // "validate all" would do the same and is not offered. No confirmation.
+            rerenderDialog({ ...props, samples: allDone(names), reviewedNames: new Set(names), keptPendingNames: new Set([second]) });
+            expect(footerLabels()).toEqual(['IMPORT : 4 VALIDATED, 1 PENDING', 'IMPORT & PENDING', 'CANCEL IMPORT']);
+            await user.click(screen.getByRole('button', { name: 'IMPORT : 4 VALIDATED, 1 PENDING' }));
+            await waitFor(() => expect(props.onImport).toHaveBeenLastCalledWith('reviewed'));
+            expect(screen.queryByRole('dialog', { name: 'Not every sample has been reviewed' })).not.toBeInTheDocument();
+
+            // Every reviewed sample kept pending: nothing to validate, IMPORT & PENDING alone.
+            rerenderDialog({ ...props, samples: allDone(names), reviewedNames: new Set(names), keptPendingNames: new Set(names) });
+            expect(footerLabels()).toEqual(['IMPORT & PENDING', 'CANCEL IMPORT']);
         });
 
         it('TC-QCD7 - a not importable sample, or an import in flight, disables every import', () => {

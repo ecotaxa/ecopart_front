@@ -679,6 +679,38 @@ describe('useProjectImportTab', () => {
             expect(result.current.isQcModalOpen).toBe(false);
         });
 
+        it('TC-QCH11: a sample kept pending is validated by no import, and a new review forgets the choice', async () => {
+            const previews = controlPreviews();
+            const { result } = await openReview(sampleList(4));
+            await previews.answerAll();
+
+            act(() => result.current.markQcSamplesReviewed(['s1', 's2', 's3']));
+            act(() => result.current.keepQcSamplePending('s2', true));
+            act(() => result.current.keepQcSamplePending('s4', true));
+            expect([...result.current.qcKeptPendingNames]).toEqual(['s2', 's4']);
+            // The same choice again keeps the same set: the cards are not rendered for nothing.
+            const kept = result.current.qcKeptPendingNames;
+            act(() => result.current.keepQcSamplePending('s2', true));
+            expect(result.current.qcKeptPendingNames).toBe(kept);
+            // UNDO on s4.
+            act(() => result.current.keepQcSamplePending('s4', false));
+            expect([...result.current.qcKeptPendingNames]).toEqual(['s2']);
+
+            for (const validation of ['reviewed', 'all', 'none'] as const) {
+                await act(async () => {
+                    await result.current.confirmAndExecuteRawImport(validation);
+                });
+            }
+            const sent = mockedImportRawSamples.mock.calls.map(([, payload]) => payload);
+            expect(sent.map((payload) => payload.samples)).toEqual([sampleList(4), sampleList(4), sampleList(4)]);
+            expect(sent.map((payload) => payload.validated_samples)).toEqual([['s1', 's3'], ['s1', 's3', 's4'], []]);
+
+            act(() => {
+                result.current.handlePreImportRawSamples(true);
+            });
+            expect(result.current.qcKeptPendingNames.size).toBe(0);
+        });
+
         it('TC-QCH8: closing the dialog stops the requests, and a new review starts from scratch', async () => {
             const previews = controlPreviews();
             const { result } = await openReview(sampleList(25));

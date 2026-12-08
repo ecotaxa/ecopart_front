@@ -72,7 +72,8 @@ export const nextQcSampleToFetch = (
 };
 
 /**
- * What an import does with the visual QC status of its samples.
+ * What an import does with the visual QC status of its samples. Whatever the choice, a sample the
+ * operator explicitly kept pending stays pending.
  * - "reviewed": the samples whose graphs the operator went through are validated, the others stay pending
  * - "all": every sample is validated
  * - "none": every sample stays pending
@@ -88,9 +89,12 @@ export const qcSamplesToValidate = (
     sampleNames: string[],
     samples: Record<string, QcSampleState>,
     reviewedNames: ReadonlySet<string>,
+    keptPendingNames: ReadonlySet<string>,
 ): string[] => {
     if (validation === "none") return [];
-    if (validation === "all") return sampleNames;
+    // A choice made on one sample wins over a choice made for all of them.
+    const notKeptPending = sampleNames.filter((name) => !keptPendingNames.has(name));
+    if (validation === "all") return notKeptPending;
     // Reviewed with its graphs on screen: a card that only showed an error has nothing to validate.
-    return sampleNames.filter((name) => reviewedNames.has(name) && samples[name]?.status === "done");
+    return notKeptPending.filter((name) => reviewedNames.has(name) && samples[name]?.status === "done");
 };

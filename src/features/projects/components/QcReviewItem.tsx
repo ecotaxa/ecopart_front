@@ -1,6 +1,7 @@
 import React from "react";
 import { Alert, AlertTitle, Box, Button, CircularProgress, Typography } from "@mui/material";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import PauseCircleOutlineIcon from "@mui/icons-material/PauseCircleOutline";
 
 import { ecotaxaColors } from "@/theme";
 import type { QcSampleState } from "../utils/qcReview";
@@ -20,14 +21,17 @@ const CardHeader: React.FC<{ name: string; color?: string; onRemove: () => void;
 interface QcCardBodyProps {
     name: string;
     state: QcSampleState | undefined;
+    keptPending: boolean;
     removeDisabled: boolean;
     onRemove: (sampleName: string) => void;
     onRetry: (sampleName: string) => void;
+    onKeepPending: (sampleName: string, keep: boolean) => void;
 }
 
-const QcCardBody: React.FC<QcCardBodyProps> = ({ name, state, removeDisabled, onRemove, onRetry }) => {
+const QcCardBody: React.FC<QcCardBodyProps> = ({ name, state, keptPending, removeDisabled, onRemove, onRetry, onKeepPending }) => {
     if (state?.status === "done") {
-        return <QcSampleCard sample={state.graphs} onRemove={onRemove} removeDisabled={removeDisabled} />;
+        // Only a card with graphs has something to validate, so only it can be kept pending.
+        return <QcSampleCard sample={state.graphs} onRemove={onRemove} removeDisabled={removeDisabled} keptPending={keptPending} onKeepPending={onKeepPending} />;
     }
     if (state?.status === "notImportable") {
         // No QC graphs: red border and a REMOVE button, since it blocks the import.
@@ -84,11 +88,14 @@ const QcCardBody: React.FC<QcCardBodyProps> = ({ name, state, removeDisabled, on
  */
 const WRAPPER_STYLE: React.CSSProperties = { display: "flow-root", position: "relative" };
 
-/** In the gap under the card (its bottom margin): it shows without moving anything. */
-const ReviewedMark: React.FC = () => (
-    <Box sx={{ position: 'absolute', right: 0, bottom: 0, height: (theme) => theme.spacing(3), display: 'flex', alignItems: 'center', gap: 0.5, color: 'success.main' }}>
-        <CheckCircleOutlineIcon sx={{ fontSize: 16 }} />
-        <Typography variant="caption" sx={{ lineHeight: 1 }}>Reviewed</Typography>
+/**
+ * In the gap under the card (its bottom margin): it shows without moving anything. What the import
+ * of the reviewed samples does with this one: validated once reviewed, pending when kept so.
+ */
+const CardMark: React.FC<{ keptPending: boolean }> = ({ keptPending }) => (
+    <Box sx={{ position: 'absolute', right: 0, bottom: 0, height: (theme) => theme.spacing(3), display: 'flex', alignItems: 'center', gap: 0.5, color: keptPending ? 'warning.main' : 'success.main' }}>
+        {keptPending ? <PauseCircleOutlineIcon sx={{ fontSize: 16 }} /> : <CheckCircleOutlineIcon sx={{ fontSize: 16 }} />}
+        <Typography variant="caption" sx={{ lineHeight: 1 }}>{keptPending ? "Kept pending" : "Reviewed"}</Typography>
     </Box>
 );
 
@@ -96,18 +103,20 @@ interface QcReviewItemProps {
     name: string;
     state: QcSampleState | undefined;
     reviewed: boolean;
+    keptPending: boolean;
     removeDisabled: boolean;
     store: QcCardStore;
     /** Stable callbacks: a new function on every render of the dialog would re-render every card. */
     onRemove: (sampleName: string) => void;
     onRetry: (sampleName: string) => void;
+    onKeepPending: (sampleName: string, keep: boolean) => void;
 }
 
 /**
  * One sample of the review: its card while it is in or near the visible area, an empty box of the
  * card's height otherwise. Memoised, so that an answer for one sample re-renders that sample only.
  */
-export const QcReviewItem = React.memo(function QcReviewItem({ name, state, reviewed, removeDisabled, store, onRemove, onRetry }: QcReviewItemProps) {
+export const QcReviewItem = React.memo(function QcReviewItem({ name, state, reviewed, keptPending, removeDisabled, store, onRemove, onRetry, onKeepPending }: QcReviewItemProps) {
     const subscribe = React.useCallback((listener: () => void) => store.subscribe(name, listener), [store, name]);
     const mounted = React.useSyncExternalStore(subscribe, () => store.isMounted(name));
 
@@ -116,8 +125,8 @@ export const QcReviewItem = React.memo(function QcReviewItem({ name, state, revi
     }
     return (
         <div data-sample-name={name} style={WRAPPER_STYLE}>
-            <QcCardBody name={name} state={state} removeDisabled={removeDisabled} onRemove={onRemove} onRetry={onRetry} />
-            {reviewed && <ReviewedMark />}
+            <QcCardBody name={name} state={state} keptPending={keptPending} removeDisabled={removeDisabled} onRemove={onRemove} onRetry={onRetry} onKeepPending={onKeepPending} />
+            {(reviewed || keptPending) && <CardMark keptPending={keptPending} />}
         </div>
     );
 });

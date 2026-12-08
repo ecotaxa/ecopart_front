@@ -121,13 +121,20 @@ describe('qcSamplesToValidate', () => {
 
     it('"reviewed" validates the samples reviewed with their graphs, in the order of the list', () => {
         // b has graphs but was not scrolled through, c was seen as an error, d is not computed yet.
-        expect(qcSamplesToValidate('reviewed', list, samples, reviewed)).toEqual(['a']);
-        expect(qcSamplesToValidate('reviewed', list, samples, new Set(['b', 'a']))).toEqual(['a', 'b']);
+        expect(qcSamplesToValidate('reviewed', list, samples, reviewed, NONE)).toEqual(['a']);
+        expect(qcSamplesToValidate('reviewed', list, samples, new Set(['b', 'a']), NONE)).toEqual(['a', 'b']);
     });
 
     it('"all" validates every sample and "none" not one', () => {
-        expect(qcSamplesToValidate('all', list, samples, reviewed)).toEqual(list);
-        expect(qcSamplesToValidate('none', list, samples, reviewed)).toEqual([]);
+        expect(qcSamplesToValidate('all', list, samples, reviewed, NONE)).toEqual(list);
+        expect(qcSamplesToValidate('none', list, samples, reviewed, NONE)).toEqual([]);
+    });
+
+    it('a sample kept pending is never validated, whatever the import', () => {
+        const kept = new Set(['a', 'removed']);
+        expect(qcSamplesToValidate('reviewed', list, samples, new Set(['a', 'b']), kept)).toEqual(['b']);
+        expect(qcSamplesToValidate('all', list, samples, reviewed, kept)).toEqual(['b', 'c', 'd']);
+        expect(qcSamplesToValidate('none', list, samples, reviewed, kept)).toEqual([]);
     });
 });
 

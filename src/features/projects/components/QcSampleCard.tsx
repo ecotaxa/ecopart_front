@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Typography, Button, TextField } from "@mui/material";
+import { Box, Typography, Button, Chip, TextField } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
 import { ecotaxaColors } from "@/theme";
@@ -209,21 +209,41 @@ interface QcSampleCardProps {
     sample: SampleQcGraphs;
     onRemove: (sampleName: string) => void;
     removeDisabled?: boolean;
+    /** The operator chose to import this sample as pending, graphs seen or not. */
+    keptPending?: boolean;
+    /** KEEP PENDING and its UNDO; without it the card has no such button. */
+    onKeepPending?: (sampleName: string, keep: boolean) => void;
 }
 
-export const QcSampleCard: React.FC<QcSampleCardProps> = ({ sample, onRemove, removeDisabled }) => (
+export const QcSampleCard: React.FC<QcSampleCardProps> = ({ sample, onRemove, removeDisabled, keptPending = false, onKeepPending }) => (
     <SectionCard sx={{ mb: 3 }}>
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
-            <Typography variant="subtitle2" fontWeight="bold">Sample : {sample.sample_name}</Typography>
-            <Button
-                onClick={() => onRemove(sample.sample_name)}
-                disabled={removeDisabled}
-                color="error"
-                sx={{ fontWeight: "bold" }}
-                size="small"
-            >
-                REMOVE FROM IMPORT
-            </Button>
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", columnGap: 2, mb: 2 }}>
+            <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 1.5 }}>
+                <Typography variant="subtitle2" fontWeight="bold">Sample : {sample.sample_name}</Typography>
+                {keptPending && <Chip label="Kept pending" color="warning" variant="outlined" size="small" />}
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", columnGap: 1 }}>
+                {onKeepPending && (
+                    <Button
+                        onClick={() => onKeepPending(sample.sample_name, !keptPending)}
+                        disabled={removeDisabled}
+                        color="warning"
+                        sx={{ fontWeight: "bold" }}
+                        size="small"
+                    >
+                        {keptPending ? "UNDO KEEP PENDING" : "KEEP PENDING"}
+                    </Button>
+                )}
+                <Button
+                    onClick={() => onRemove(sample.sample_name)}
+                    disabled={removeDisabled}
+                    color="error"
+                    sx={{ fontWeight: "bold" }}
+                    size="small"
+                >
+                    REMOVE FROM IMPORT
+                </Button>
+            </Box>
         </Box>
         <QcSampleGraphs sample={sample} />
     </SectionCard>

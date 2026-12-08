@@ -134,6 +134,7 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
         qcSampleNames, qcSamples, qcPage, qcPageCount, qcPageNames, setQcPage,
         qcPageSize, setQcPageSize, setQcVisibleNames,
         qcReviewedNames, markQcSamplesReviewed, retryQcSample, removeQcSample,
+        qcKeptPendingNames, keepQcSamplePending,
         handlePreImportRawSamples, confirmAndExecuteRawImport, handleImportEcoTaxaSamples, handleImportCtdSamples,
         snackbar, closeSnackbar, hasEcoTaxaProject
     } = useProjectImportTab(projectId);
@@ -512,6 +513,8 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                 isImporting={isImporting}
                 onRemoveSample={removeQcSample}
                 onRetrySample={retryQcSample}
+                keptPendingNames={qcKeptPendingNames}
+                onKeepSamplePending={keepQcSamplePending}
                 onImport={confirmAndExecuteRawImport}
             />
 

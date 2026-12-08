@@ -52,6 +52,10 @@ interface QcReviewDialogProps {
     onRemoveSample: (sampleName: string) => void;
     /** RETRY on a sample whose graphs could not be computed. */
     onRetrySample: (sampleName: string) => void;
+    /** Samples the operator chose to import as pending: no import validates them. */
+    keptPendingNames: ReadonlySet<string>;
+    /** KEEP PENDING on a card, and its UNDO. */
+    onKeepSamplePending: (sampleName: string, keep: boolean) => void;
     /** Import, with the reviewed samples, every sample or no sample marked VALIDATED. */
     onImport: (validation: QcImportValidation) => void;
 }
@@ -60,32 +64,39 @@ const plural = (count: number, singular: string, several: string) => (count === 
 
 interface QcImportCounts {
     total: number;
+    /** Reviewed, or kept pending: the samples the operator has dealt with. */
     reviewed: number;
+    /** What the import of the reviewed samples validates. */
     validated: number;
+    keptPending: number;
 }
 
 /** What the confirmation says when some samples have not been reviewed. */
-const importConfirmation = (validation: QcImportValidation, { total, reviewed, validated }: QcImportCounts) => {
+const importConfirmation = (validation: QcImportValidation, { total, reviewed, validated, keptPending }: QcImportCounts) => {
     const unreviewed = total - reviewed;
     const notReviewed = `${unreviewed} of ${total} ${plural(total, "sample", "samples")} ${plural(unreviewed, "has", "have")} not been reviewed.`;
+    const keptStayPending = keptPending > 0
+        ? ` The ${keptPending} ${plural(keptPending, "sample", "samples")} you kept pending ${plural(keptPending, "stays", "stay")} pending.`
+        : "";
 
     if (validation === "reviewed") {
         const one = unreviewed === 1;
         // Reviewed, but only an error was on screen: nothing to validate, they go pending too.
-        const reviewedWithoutGraphs = reviewed - validated;
+        const reviewedWithoutGraphs = reviewed - validated - keptPending;
         return {
             confirmLabel: "IMPORT",
             message: `${notReviewed} ${one ? "It" : "They"} will be imported as pending: ${one ? "its" : "their"} visual quality control can be done later, in the Quality checks tab of ${one ? "the" : "each"} sample. `
                 + `The ${validated} reviewed ${plural(validated, "sample", "samples")} will be imported as validated.`
                 + (reviewedWithoutGraphs > 0
                     ? ` ${reviewedWithoutGraphs} reviewed ${plural(reviewedWithoutGraphs, "sample has", "samples have")} no QC graphs and will be imported as pending too.`
-                    : ""),
+                    : "")
+                + keptStayPending,
         };
     }
     if (validation === "all") {
         return {
-            confirmLabel: "VALIDATE ALL AND IMPORT",
-            message: `${notReviewed} IMPORT & VALIDATE ALL marks every sample as validated, including ${unreviewed === 1 ? "the one" : "those"} whose graphs you have not looked at.`,
+            confirmLabel: keptPending > 0 ? "VALIDATE THE OTHERS AND IMPORT" : "VALIDATE ALL AND IMPORT",
+            message: `${notReviewed} ${keptPending > 0 ? "This import" : "IMPORT & VALIDATE ALL"} marks every ${keptPending > 0 ? "other " : ""}sample as validated, including ${unreviewed === 1 ? "the one" : "those"} whose graphs you have not looked at.${keptStayPending}`,
         };
     }
     return {
@@ -135,6 +146,8 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
     isImporting,
     onRemoveSample,
     onRetrySample,
+    keptPendingNames,
+    onKeepSamplePending,
     onImport,
 }) => {
     const { scrollRef, contentRef, listRef, headerRef, onScroll, store } = useQcCardWindow({
@@ -142,18 +155,22 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
     });
 
     // The cards are memoised: they get callbacks that never change, which call the latest props.
-    const sampleActions = React.useRef({ onRemoveSample, onRetrySample });
-    React.useLayoutEffect(() => { sampleActions.current = { onRemoveSample, onRetrySample }; });
+    const sampleActions = React.useRef({ onRemoveSample, onRetrySample, onKeepSamplePending });
+    React.useLayoutEffect(() => { sampleActions.current = { onRemoveSample, onRetrySample, onKeepSamplePending }; });
     const removeSample = React.useCallback((name: string) => sampleActions.current.onRemoveSample(name), []);
     const retrySample = React.useCallback((name: string) => sampleActions.current.onRetrySample(name), []);
+    const keepSamplePending = React.useCallback((name: string, keep: boolean) => sampleActions.current.onKeepSamplePending(name, keep), []);
 
     const [showAllNames, setShowAllNames] = React.useState(false);
     const pageSizeLabelId = React.useId();
     const progressLabelId = React.useId();
 
     const total = sampleNames.length;
-    const reviewedCount = sampleNames.filter((name) => reviewedNames.has(name)).length;
-    const validatedCount = qcSamplesToValidate("reviewed", sampleNames, samples, reviewedNames).length;
+    // A sample kept pending has been dealt with, whether or not the end of its card was on screen.
+    const reviewedCount = sampleNames.filter((name) => reviewedNames.has(name) || keptPendingNames.has(name)).length;
+    const keptPendingCount = sampleNames.filter((name) => keptPendingNames.has(name)).length;
+    const validatedCount = qcSamplesToValidate("reviewed", sampleNames, samples, reviewedNames, keptPendingNames).length;
+    const validatedByAllCount = qcSamplesToValidate("all", sampleNames, samples, reviewedNames, keptPendingNames).length;
     const withoutGraphs = sampleNames.filter((name) => samples[name]?.status === "error").length;
     const notImportable = sampleNames.filter((name) => samples[name]?.status === "notImportable");
 
@@ -175,13 +192,17 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
                         color: "primary",
                         disabled: importDisabled,
                     },
-                    validateAction("IMPORT & VALIDATE ALL"),
+                    // Not when it would do the same as the button before it. Its label says what it leaves
+                    // pending: "validate all" would be false once a sample is kept pending.
+                    ...(validatedByAllCount > validatedCount
+                        ? [validateAction(keptPendingCount > 0 ? `IMPORT & VALIDATE ALL EXCEPT ${keptPendingCount} KEPT PENDING` : "IMPORT & VALIDATE ALL")]
+                        : []),
                     pendingAction,
                 ];
 
     const requestImport = async (validation: QcImportValidation) => {
         if (reviewedCount < total) {
-            const { message, confirmLabel } = importConfirmation(validation, { total, reviewed: reviewedCount, validated: validatedCount });
+            const { message, confirmLabel } = importConfirmation(validation, { total, reviewed: reviewedCount, validated: validatedCount, keptPending: keptPendingCount });
             const confirmed = await confirmDialog({
                 title: "Not every sample has been reviewed",
                 message,
@@ -303,10 +324,12 @@ export const QcReviewDialog: React.FC<QcReviewDialogProps> = ({
                                     name={name}
                                     state={samples[name]}
                                     reviewed={reviewedNames.has(name)}
+                                    keptPending={keptPendingNames.has(name)}
                                     removeDisabled={isImporting}
                                     store={store}
                                     onRemove={removeSample}
                                     onRetry={retrySample}
+                                    onKeepPending={keepSamplePending}
                                 />
                             ))}
                         </div>

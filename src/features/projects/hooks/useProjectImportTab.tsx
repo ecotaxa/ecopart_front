@@ -167,6 +167,9 @@ export const useProjectImportTab = (projectId: number) => {
     // Samples whose graphs (or error) the operator has scrolled past: what an import of the reviewed
     // samples validates (see qcSamplesToValidate).
     const [qcReviewedNames, setQcReviewedNames] = useState<ReadonlySet<string>>(new Set());
+    // Samples the operator chose to import as pending although their graphs are there (a doubt to
+    // settle later): no import validates them.
+    const [qcKeptPendingNames, setQcKeptPendingNames] = useState<ReadonlySet<string>>(new Set());
 
     // Notifications
     const [snackbar, setSnackbar] = useState<{ open: boolean; message: React.ReactNode; severity: AlertColor }>({
@@ -371,6 +374,7 @@ export const useProjectImportTab = (projectId: number) => {
         setQcPageSizeState(defaultQcPageSize(instrumentModel, names.length));
         setQcVisibleNamesState([]);
         setQcReviewedNames(new Set());
+        setQcKeptPendingNames(new Set());
         setIsQcModalOpen(true);
     };
 
@@ -398,6 +402,17 @@ export const useProjectImportTab = (projectId: number) => {
             if (names.every((name) => prev.has(name))) return prev;
             const next = new Set(prev);
             names.forEach((name) => next.add(name));
+            return next;
+        });
+    }, []);
+
+    // KEEP PENDING on a card, and its UNDO.
+    const keepQcSamplePending = useCallback((sampleName: string, keep: boolean) => {
+        setQcKeptPendingNames((prev) => {
+            if (prev.has(sampleName) === keep) return prev;
+            const next = new Set(prev);
+            if (keep) next.add(sampleName);
+            else next.delete(sampleName);
             return next;
         });
     }, []);
@@ -449,7 +464,7 @@ export const useProjectImportTab = (projectId: number) => {
         try {
             const response = await importRawSamples(projectId, {
                 samples: samplesToImport,
-                validated_samples: qcSamplesToValidate(validation, samplesToImport, qcSamples, qcReviewedNames),
+                validated_samples: qcSamplesToValidate(validation, samplesToImport, qcSamples, qcReviewedNames, qcKeptPendingNames),
                 backup_project: enableAutoBackup,
                 backup_project_skip_already_imported: skipAlreadyImported
             });
@@ -592,6 +607,7 @@ export const useProjectImportTab = (projectId: number) => {
         qcSampleNames, qcSamples, qcPage, qcPageCount, qcPageNames, setQcPage,
         qcPageSize, setQcPageSize, setQcVisibleNames,
         qcReviewedNames, markQcSamplesReviewed, retryQcSample, removeQcSample,
+        qcKeptPendingNames, keepQcSamplePending,
 
         handlePreImportRawSamples, confirmAndExecuteRawImport, handleImportEcoTaxaSamples, handleImportCtdSamples,
         snackbar, closeSnackbar
