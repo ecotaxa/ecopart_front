@@ -371,11 +371,11 @@ describe('ProjectDetailsPage (Functional)', () => {
     // TC-I9: the tabs follow the role on the project and its privacy status
     it.each([
         ['user', 'private', ['STATS', 'METADATA']],
-        ['user', 'visible', ['STATS', 'METADATA', 'DATA']],
-        ['user', 'open', ['STATS', 'METADATA', 'DATA']],
-        ['member', 'private', ['STATS', 'METADATA', 'DATA', 'IMPORT', 'UPDATE', 'TASKS', 'BACKUP']],
-        ['manager', 'private', ['STATS', 'METADATA', 'DATA', 'IMPORT', 'UPDATE', 'SECURITY', 'TASKS', 'BACKUP']],
-        ['admin', 'private', ['STATS', 'METADATA', 'DATA', 'IMPORT', 'UPDATE', 'SECURITY', 'TASKS', 'BACKUP']],
+        ['user', 'visible', ['STATS', 'METADATA', 'DATA', 'QC']],
+        ['user', 'open', ['STATS', 'METADATA', 'DATA', 'QC']],
+        ['member', 'private', ['STATS', 'METADATA', 'DATA', 'QC', 'IMPORT', 'UPDATE', 'TASKS', 'BACKUP']],
+        ['manager', 'private', ['STATS', 'METADATA', 'DATA', 'QC', 'IMPORT', 'UPDATE', 'SECURITY', 'TASKS', 'BACKUP']],
+        ['admin', 'private', ['STATS', 'METADATA', 'DATA', 'QC', 'IMPORT', 'UPDATE', 'SECURITY', 'TASKS', 'BACKUP']],
     ] as const)('TC-I9: a %s on a %s project sees the tabs %j', async (role, privacy_status, expectedTabs) => {
         mockProjectFetch(role, { privacy_status });
 

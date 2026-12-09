@@ -46,7 +46,9 @@ import SyncIcon from "@mui/icons-material/Sync";
 import LockIcon from "@mui/icons-material/Lock";
 import AssignmentIcon from "@mui/icons-material/Assignment";
 import BackupIcon from "@mui/icons-material/Backup";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import { ProjectDataTab } from "../components/ProjectDataTab";
+import { ProjectQcTab } from "../components/ProjectQcTab";
 import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
 
 /** Every tab, in display order, with the action that unlocks it. */
@@ -54,6 +56,7 @@ const TAB_DEFINITIONS: ReadonlyArray<{ slug: string; label: string; icon: React.
     { slug: "stats", label: "STATS", icon: <BarChartIcon />, requires: "see" },
     { slug: "metadata", label: "METADATA", icon: <TextSnippetIcon />, requires: "see" },
     { slug: "data", label: "DATA", icon: <CloudIcon />, requires: "figures" },
+    { slug: "qc", label: "QC", icon: <FactCheckIcon />, requires: "figures" },
     { slug: "import", label: "IMPORT", icon: <DownloadIcon />, requires: "import" },
     { slug: "update", label: "UPDATE", icon: <SyncIcon />, requires: "import" },
     { slug: "security", label: "SECURITY", icon: <LockIcon />, requires: "manage" },
@@ -63,11 +66,20 @@ const TAB_DEFINITIONS: ReadonlyArray<{ slug: string; label: string; icon: React.
 
 const DEFAULT_TAB = "metadata";
 
-/** The tab asked for through `location.state.activeTab`: a slug, or (legacy) an index in TAB_DEFINITIONS. */
+/** The samples the Data tab sends to the QC tab (`location.state.qcSampleIds`), when they are ids. */
+const qcSampleIdsFromNavigationState = (state: unknown): number[] | undefined => {
+    const ids = (state as { qcSampleIds?: unknown } | null)?.qcSampleIds;
+    return Array.isArray(ids) && ids.every((id) => Number.isInteger(id)) ? ids : undefined;
+};
+
+/** The tabs as they were numbered before the QC tab: what a legacy `activeTab` index means. */
+const LEGACY_TAB_ORDER = ["stats", "metadata", "data", "import", "update", "security", "tasks", "backup"];
+
+/** The tab asked for through `location.state.activeTab`: a slug, or (legacy) an index in LEGACY_TAB_ORDER. */
 const slugFromNavigationState = (state: unknown): string | undefined => {
     const activeTab = (state as { activeTab?: unknown } | null)?.activeTab;
     if (typeof activeTab === "string") return activeTab;
-    if (typeof activeTab === "number" && Number.isInteger(activeTab)) return TAB_DEFINITIONS[activeTab]?.slug;
+    if (typeof activeTab === "number" && Number.isInteger(activeTab)) return LEGACY_TAB_ORDER[activeTab];
     return undefined;
 };
 
@@ -291,6 +303,17 @@ export default function ProjectDetailsPage() {
                                     canImport={access.can.import}
                                     canManage={access.can.manage}
                                     hiddenDataNotice={hiddenDataNotice}
+                                />
+                            )}
+                            {currentTab === "qc" && (
+                                <ProjectQcTab
+                                    // A new visit (from the Data tab with another selection) starts afresh.
+                                    key={location.key}
+                                    projectId={projectId}
+                                    instrumentModel={project?.instrument_model}
+                                    canChangeStatus={access.can.import}
+                                    canDelete={access.can.manage}
+                                    initialSampleIds={qcSampleIdsFromNavigationState(location.state)}
                                 />
                             )}
                             {currentTab === "import" && <ProjectImportTab projectId={projectId} />}

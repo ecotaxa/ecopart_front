@@ -504,6 +504,8 @@ export const useProjectDataTab = (projectId: number, { withLinkedSamples = true 
         selectedCtdSamples,
         setSelectedCtdSamples,
         uvpSelectionCount: getSelectionCount(selectedUvpSamples, totalUvpRows),
+        /** The selected UVP samples, for the QC tab. */
+        selectedUvpSampleIds: getSelectedUvpSampleIds(selectedUvpSamples),
         ecoTaxaSelectionCount: getSelectionCount(selectedEcoTaxaSamples, totalEcoTaxaRows),
         ctdSelectionCount: getSelectionCount(selectedCtdSamples, totalCtdRows),
         uvpError,

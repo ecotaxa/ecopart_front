@@ -1,10 +1,11 @@
 import React from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import {
     Box, Typography, Button, Divider, Snackbar, Alert, Stack, Tooltip, LinearProgress, Link, MenuItem, TextField
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close"; // Used for Delete based on mockup
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { DataGrid, type GridColDef, type GridRenderCellParams } from "@mui/x-data-grid";
 
@@ -113,9 +114,11 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
 
         isActionRunning,
         handleDeleteUvpSamples, handleDeleteEcoTaxaSamples, handleDeleteCtdSamples,
+        selectedUvpSampleIds,
         buildEcoTaxaSampleUrl,
         snackbar, closeSnackbar
     } = useProjectDataTab(projectId, { withLinkedSamples: canImport });
+    const navigate = useNavigate();
 
     // --- DATAGRID COLUMNS DEFINITIONS ---
 
@@ -253,6 +256,17 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'grey.100', p: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
                     <Typography variant="body2" fontWeight="bold">{uvpSelectionCount} items selected</Typography>
                     <Stack direction="row" spacing={2}>
+                        {/* Their QC graphs and status, in the QC tab: validated, rejected or put back to pending there. */}
+                        <Button
+                            variant="text"
+                            color="primary"
+                            disabled={selectedUvpSampleIds.length === 0}
+                            onClick={() => navigate(`/projects/${projectId}/qc`, { state: { qcSampleIds: selectedUvpSampleIds } })}
+                            startIcon={<FactCheckIcon />}
+                            sx={{ fontWeight: 'bold' }}
+                        >
+                            REVIEW QC{selectedUvpSampleIds.length > 0 ? ` (${selectedUvpSampleIds.length})` : ""}
+                        </Button>
                         {canManage && (
                             <Button variant="text" color="inherit" disabled={uvpSelectionCount === 0 || isActionRunning} onClick={handleDeleteUvpSamples} startIcon={<CloseIcon />} sx={{ fontWeight: 'bold', color: 'text.secondary' }}>
                                 DELETE

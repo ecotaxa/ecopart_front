@@ -19,16 +19,8 @@ import { formatUtcDateTime } from "../utils/sampleFormat";
 import { buildSampleMapLocations } from "../utils/sampleLocations";
 import { ReadOnlyField, SubsectionHeader } from "./SampleDetailFields";
 import { QcSampleGraphs } from "./QcSampleCard";
+import { QC_STATUS_DISPLAY, stripEmail, type VisualQcStatus } from "../utils/qcStatus";
 
-const QC_STATUS_DISPLAY: Record<string, { label: string; color: string }> = {
-    PENDING: { label: "Pending", color: "info.main" },
-    VALIDATED: { label: "Validated", color: "success.main" },
-    REJECTED: { label: "Rejected", color: "error.main" },
-};
-
-/** The backend sends the validator as "first last (email)"; the email has its own field. */
-const stripEmail = (validator?: string | null): string | null =>
-    validator?.replace(/\s*\([^)]*\)\s*$/, "").trim() || null;
 
 interface VisualQcSectionProps {
     projectId: number;
@@ -42,7 +34,8 @@ function VisualQcSection({ projectId, sample, onSampleUpdated, canValidate }: Vi
     const [validateError, setValidateError] = useState<string | null>(null);
 
     const statusLabel = sample.visual_qc_status_label ?? "PENDING";
-    const status = QC_STATUS_DISPLAY[statusLabel] ?? { label: statusLabel, color: "text.primary" };
+    const shown = QC_STATUS_DISPLAY[statusLabel as VisualQcStatus];
+    const status = shown ? { label: shown.label, color: shown.textColor } : { label: statusLabel, color: "text.primary" };
     const isPending = statusLabel === "PENDING";
 
     const handleValidate = async () => {
