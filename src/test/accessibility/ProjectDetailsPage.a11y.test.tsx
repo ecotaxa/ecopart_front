@@ -58,6 +58,9 @@ describe('ProjectDetailsPage (Accessibility)', () => {
         expect(dataTab).toHaveFocus();
 
         await user.keyboard('{ArrowRight}');
+        expect(screen.getByRole('tab', { name: /^QC$/i })).toHaveFocus();
+
+        await user.keyboard('{ArrowRight}');
         const importTab = screen.getByRole('tab', { name: /^IMPORT$/i });
         expect(importTab).toHaveFocus();
     }, 15000);

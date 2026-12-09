@@ -1,5 +1,5 @@
 import React from "react";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AlertColor } from "@mui/material";
@@ -24,15 +24,12 @@ import {
     type TaskLaunchResponse,
 } from "../api/projects.api";
 import {
-    chunkQcPages,
     defaultQcPageSize,
-    nextQcSampleToFetch,
-    qcPageOfSample,
     qcSamplesToValidate,
     type QcImportValidation,
-    type QcPageSize,
     type QcSampleState,
 } from "../utils/qcReview";
+import { useQcGraphsQueue } from "./useQcGraphsQueue";
 
 // The preview endpoint rejects the whole batch when any name is not importable, with a message like
 // "Samples not importable: a (reason), b (reason)". Extract those names (restricted to the ones we
@@ -159,21 +156,6 @@ export const useProjectImportTab = (projectId: number) => {
     // QC Modal State
     const [isQcModalOpen, setIsQcModalOpen] = useState(false);
     const [importAllUvpFlag, setImportAllUvpFlag] = useState(false);
-    // Working set for the pre-import QC review: the names that will actually be imported (drives the
-    // subtitle count and the import call). One list for every page of the review.
-    const [qcSampleNames, setQcSampleNames] = useState<string[]>([]);
-    // Preview state of each sample. Kept for the whole review, whatever the page on screen: the
-    // operator may go back several pages, and a UVP5 sample takes 11 to 17 s to compute again.
-    const [qcSamples, setQcSamples] = useState<Record<string, QcSampleState>>({});
-    // Page of the review on screen (0-based; clamped below when removals shorten the list).
-    const [qcPageIndex, setQcPageIndex] = useState(0);
-    const [qcPageSize, setQcPageSizeState] = useState<QcPageSize>("all");
-    // Samples whose cards are in or near the visible area, in list order, as the dialog reports them.
-    // A long page (or "all") is fetched from what the operator looks at, not from its top.
-    const [qcVisibleNames, setQcVisibleNamesState] = useState<string[]>([]);
-    // Samples whose graphs (or error) the operator has scrolled past: what an import of the reviewed
-    // samples validates (see qcSamplesToValidate).
-    const [qcReviewedNames, setQcReviewedNames] = useState<ReadonlySet<string>>(new Set());
     // Samples the operator chose to import as pending although their graphs are there (a doubt to
     // settle later): no import validates them.
     const [qcKeptPendingNames, setQcKeptPendingNames] = useState<ReadonlySet<string>>(new Set());
@@ -273,56 +255,31 @@ export const useProjectImportTab = (projectId: number) => {
         return () => { shownProjectId.current = null; };
     }, [projectId, loadRawSamples, loadEcoTaxaSamples, loadCtdSamples]);
 
-    // --- QC review pages ---
-    const qcPages = useMemo(() => chunkQcPages(qcSampleNames, qcPageSize), [qcSampleNames, qcPageSize]);
-    const qcPageCount = qcPages.length;
-    const qcPage = Math.min(qcPageIndex, Math.max(qcPageCount - 1, 0));
-    const qcPageNames = useMemo(() => qcPages[qcPage] ?? [], [qcPages, qcPage]);
-
-    // One preview request at a time, one sample per request: a request never gets near the proxy
-    // timeout, a broken sample only fails its own card, and the cards fill in as they arrive. While
-    // the dialog is open, the samples on screen are always asked for; the look-ahead beyond them pauses
-    // at QC_LOOK_AHEAD_LIMIT samples not reviewed yet and resumes as the operator reviews them, hence
-    // the reviewed names among the dependencies.
-    // `qcInFlight` holds the id of the request in flight for the current review: a response whose id
-    // no longer matches (the review was restarted meanwhile) is dropped.
-    const qcInFlight = useRef<number | null>(null);
-    const qcRequestCounter = useRef(0);
-
-    useEffect(() => {
-        if (!isQcModalOpen || qcInFlight.current !== null) return;
-        // The visible names may still describe the previous page right after a page change: only
-        // the ones on the page shown count, otherwise the page shown is fetched from its top.
-        const pageShown = new Set(qcPageNames);
-        const visibleOnPage = qcVisibleNames.filter((name) => pageShown.has(name));
-        const onScreen = visibleOnPage.length > 0 ? visibleOnPage : qcPageNames;
-        const next = nextQcSampleToFetch(qcSampleNames, qcSamples, onScreen, qcReviewedNames);
-        if (next === undefined) return;
-
-        const requestId = ++qcRequestCounter.current;
-        qcInFlight.current = requestId;
-        setQcSamples((prev) => ({ ...prev, [next]: { status: "loading" } }));
-
-        previewSamplesQcGraphs(projectId, [next])
-            .then(
-                (previews): QcSampleState => {
-                    const graphs = (previews || []).find((p) => p.sample_name === next);
-                    return graphs
-                        ? { status: "done", graphs }
-                        : { status: "error", message: "The server returned no graphs for this sample." };
-                },
-                (error): QcSampleState => {
-                    if (parseNotImportableSamples(error, [next]).length > 0) return { status: "notImportable" };
-                    console.error(`Failed to load the QC preview of ${next}`, error);
-                    return { status: "error", message: describeQcPreviewError(error) };
-                },
-            )
-            .then((state) => {
-                if (qcInFlight.current !== requestId) return;
-                qcInFlight.current = null;
-                setQcSamples((prev) => ({ ...prev, [next]: state }));
-            });
-    }, [isQcModalOpen, qcSampleNames, qcSamples, qcPageNames, qcVisibleNames, qcReviewedNames, projectId]);
+    // --- QC review ---
+    // The working set of the pre-import review: the names that will actually be imported (drives the
+    // subtitle count and the import call), one list for every page, and the graphs of each of them.
+    // The reviewed samples are what an import of the reviewed samples validates (qcSamplesToValidate).
+    const fetchQcPreview = useCallback((name: string): Promise<QcSampleState> =>
+        previewSamplesQcGraphs(projectId, [name]).then(
+            (previews): QcSampleState => {
+                const graphs = (previews || []).find((p) => p.sample_name === name);
+                return graphs
+                    ? { status: "done", graphs }
+                    : { status: "error", message: "The server returned no graphs for this sample." };
+            },
+            (error): QcSampleState => {
+                if (parseNotImportableSamples(error, [name]).length > 0) return { status: "notImportable" };
+                console.error(`Failed to load the QC preview of ${name}`, error);
+                return { status: "error", message: describeQcPreviewError(error) };
+            },
+        ), [projectId]);
+    const qcQueue = useQcGraphsQueue({ active: isQcModalOpen, fetchGraphs: fetchQcPreview });
+    const {
+        names: qcSampleNames, samples: qcSamples, page: qcPage, pageCount: qcPageCount, pageNames: qcPageNames,
+        pageSize: qcPageSize, reviewedNames: qcReviewedNames,
+        setPage: setQcPage, setPageSize: setQcPageSize, setVisibleNames: setQcVisibleNames,
+        markReviewed: markQcSamplesReviewed, retry: retryQcSample,
+    } = qcQueue;
 
     // --- 3. ACTIONS ---
 
@@ -391,46 +348,12 @@ export const useProjectImportTab = (projectId: number) => {
         if (names.length === 0) return showSnackbar("No samples to import.", "warning");
 
         // A new review: any response still on its way for the previous one is dropped, and the
-        // graphs are fetched again from the first page (see the effect above).
-        qcInFlight.current = null;
+        // graphs are fetched again from the first page.
         setImportAllUvpFlag(importAll);
-        setQcSampleNames(names);
-        setQcSamples({});
-        setQcPageIndex(0);
-        setQcPageSizeState(defaultQcPageSize(instrumentModel, names.length));
-        setQcVisibleNamesState([]);
-        setQcReviewedNames(new Set());
+        qcQueue.start(names, defaultQcPageSize(instrumentModel, names.length));
         setQcKeptPendingNames(new Set());
         setIsQcModalOpen(true);
     };
-
-    const setQcPage = (page: number) => setQcPageIndex(Math.max(0, page));
-
-    // A new page size shows the page holding the sample the operator is looking at, so that the
-    // change does not throw them elsewhere in the list.
-    const setQcPageSize = (size: QcPageSize) => {
-        const pageShown = new Set(qcPageNames);
-        const lookedAt = qcVisibleNames.find((name) => pageShown.has(name)) ?? qcPageNames[0];
-        setQcPageSizeState(size);
-        setQcPageIndex(qcPageOfSample(lookedAt === undefined ? 0 : qcSampleNames.indexOf(lookedAt), size));
-    };
-
-    // Called by the dialog on every scroll: the same names keep the same array, or each call would
-    // re-render the dialog, which reports them again.
-    const setQcVisibleNames = useCallback((names: string[]) => {
-        setQcVisibleNamesState((prev) =>
-            prev.length === names.length && prev.every((name, i) => name === names[i]) ? prev : names);
-    }, []);
-
-    // The dialog reports the samples of the page on screen once they have been scrolled through.
-    const markQcSamplesReviewed = useCallback((names: string[]) => {
-        setQcReviewedNames((prev) => {
-            if (names.every((name) => prev.has(name))) return prev;
-            const next = new Set(prev);
-            names.forEach((name) => next.add(name));
-            return next;
-        });
-    }, []);
 
     // KEEP PENDING on a card, and its UNDO.
     const keepQcSamplePending = useCallback((sampleName: string, keep: boolean) => {
@@ -443,34 +366,10 @@ export const useProjectImportTab = (projectId: number) => {
         });
     }, []);
 
-    // RETRY on a sample whose graphs could not be computed: forget its state, it is fetched again.
-    const retryQcSample = (sampleName: string) => {
-        setQcSamples((prev) => {
-            if (prev[sampleName]?.status !== "error") return prev;
-            const next = { ...prev };
-            delete next[sampleName];
-            return next;
-        });
-        // Seen as an error, not as graphs: the new result has to be reviewed again.
-        setQcReviewedNames((prev) => {
-            if (!prev.has(sampleName)) return prev;
-            const next = new Set(prev);
-            next.delete(sampleName);
-            return next;
-        });
-    };
-
     // "REMOVE FROM IMPORT": drop a sample from the working set (import list, graphs and error entries).
     // Emptying the set closes the modal — there is nothing left to import.
     const removeQcSample = (sampleName: string) => {
-        const remaining = qcSampleNames.filter((name) => name !== sampleName);
-        setQcSampleNames(remaining);
-        setQcSamples((prev) => {
-            if (!(sampleName in prev) || prev[sampleName].status === "loading") return prev;
-            const next = { ...prev };
-            delete next[sampleName];
-            return next;
-        });
+        const remaining = qcQueue.remove(sampleName);
         if (remaining.length === 0) {
             setIsQcModalOpen(false);
             showSnackbar("All samples removed — nothing to import.", "info");

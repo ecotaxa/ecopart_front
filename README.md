@@ -760,10 +760,10 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-I3b** | Deep-link a tab via URL | User is a member of the project; the URL includes a tab name. | Navigate to the details URL with the Backup tab name. | The Backup tab opens directly. |
 | **TC-I4** | Explore navigation | User is on `/projects/101`. | Click the **EXPLORE** button. | The app navigates to `/explore?projects=101`. |
 | **TC-I5** | API error handling | A valid project ID is in the URL; the project search answers 500. | Navigate to the page and wait for load. | • A page-level error "Failed to load project details. (message)" replaces the header and the tabs (no tab is rendered).<br>• A **BACK TO PROJECTS** button is offered. |
-| **TC-I6** | Open tab via navigation state | User is a member of the project; `activeTab` (legacy index 3) is provided in the navigation state. | Navigate to the details page with that state. | The Import tab opens. |
-| ♿ **TC-I7** | Keyboard navigation (tabs) | A project member is on `/projects/101`. | Use Tab and Arrow keys to navigate the MUI `<Tabs>` component. | Focus moves logically through the tabs (METADATA, DATA, IMPORT), demonstrating proper ARIA roles and keyboard support. |
+| **TC-I6** | Open tab via navigation state | User is a member of the project; `activeTab` (legacy index 3) is provided in the navigation state. | Navigate to the details page with that state. | The Import tab opens: the legacy indexes keep their order from before the QC tab. |
+| ♿ **TC-I7** | Keyboard navigation (tabs) | A project member is on `/projects/101`. | Use Tab and Arrow keys to navigate the MUI `<Tabs>` component. | Focus moves logically through the tabs (METADATA, DATA, QC, IMPORT), demonstrating proper ARIA roles and keyboard support. |
 | **TC-I8** | Delete then back to the list | A manager; the confirm dialog is answered yes; the deletion task reads DONE. | Click **DELETE**. | `DELETE /projects/101/` is sent, its task followed, and the app returns to the project list. |
-| **TC-I9** | Tabs per role and privacy | Logged in as a user, member, manager or admin of project 101, whose `privacy_status` varies. | Navigate to `/projects/101`. | • user on private: STATS, METADATA.<br>• user on visible / open: STATS, METADATA, DATA.<br>• member: every tab but SECURITY.<br>• manager, admin: all eight tabs.<br>• **DELETE** is offered to managers and admins only. |
+| **TC-I9** | Tabs per role and privacy | Logged in as a user, member, manager or admin of project 101, whose `privacy_status` varies. | Navigate to `/projects/101`. | • user on private: STATS, METADATA.<br>• user on visible / open: STATS, METADATA, DATA, QC.<br>• member: every tab but SECURITY.<br>• manager, admin: all nine tabs.<br>• **DELETE** is offered to managers and admins only. |
 | **TC-I10** | Privacy chip | Any role; the payload carries `privacy_status`. | Navigate to `/projects/101`. | A chip next to the title shows the status as sent by the backend ("Private", "Visible", "Public", "Open"), followed by the privacy info point (TC-AL9); the front never recomputes it. |
 | **TC-I11** | Deep link to a hidden tab | A user on a private project. | Open `/projects/101/security`, `/projects/101/data`, or pass `activeTab` 3 / `"backup"` in the navigation state. | METADATA is selected and rendered instead. |
 | **TC-I12** | Data hidden notice | A user on a private project. | Open the STATS tab. | • "Data hidden until the project becomes visible" is shown, with the contact as a `mailto:` link.<br>• No **IMPORT DATA** or **LINK PROJECT** action. |
@@ -913,7 +913,7 @@ The review does not lock the import. The footer reads "R of N samples reviewed" 
 
 For long reviews: only the cards in or near the visible area are mounted, the others hold their place. The bar of the page controls (page size, page line, top pagination) sticks to the top while the cards scroll under it. A new page starts at its first card, the bar staying where it was; a new page size brings back the card that was being looked at, in the page that now holds it. The card being read stays in place when cards above it change height: the dialog corrects the scroll itself (the scroll anchoring of the browser is switched off on it, Safari has none). A card reads "Computing QC graphs…" while the server computes it and "Waiting for its turn…" before. Escape or a click outside do not close the dialog, only **CANCEL IMPORT** does: closing forgets the graphs computed and the samples reviewed.
 
-The TC-QCI tests render the whole Import tab, so the real hook and the real dialog run together; the TC-QCH tests run the hook alone and the TC-QCD tests the dialog alone.
+The TC-QCI tests render the whole Import tab, so the real hook and the real dialog run together; the TC-QCH tests run the hook alone and the TC-QCD tests the dialog alone. The queue of the graphs (`useQcGraphsQueue`) is shared with the QC tab of a project (section P2); these tests cover it for the import.
 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -1002,11 +1002,42 @@ The TC-QCI tests render the whole Import tab, so the real hook and the real dial
 | **TC-P20** | No dead bulk button | Default rendering. | Render the tab. | The former **OPEN IN ECOTAXA** button is gone (a row click opens the sample in EcoTaxa). |
 | **TC-P21** | Empty UVP page after a delete (hook) | The UVP page comes back empty after a delete. | Delete the samples of the last page. | The hook steps back to the last non-empty page and reloads it. |
 | **TC-P22** | Empty EcoTaxa page (hook) | The EcoTaxa page comes back empty. | Load a page past the end. | The hook steps back to the last non-empty page. |
+| **TC-P23** | REVIEW QC | A user without privilege (no DELETE); UVP samples 1 and 2 listed. | Select both, click **REVIEW QC (2)**. | • **REVIEW QC** is disabled while nothing is selected.<br>• The QC tab of the project opens with `{ qcSampleIds: [1, 2] }` in the navigation state. |
 | — | UVP sample search (hook) | — | Pick a search attribute and type. | The UVP samples are searched on that attribute, back on the first page with no selection. |
 | — | CTD search (hook) | — | Type a sample name in the CTD search. | The CTD links are filtered on the sample name and their selection is dropped. |
 | ♿ **TC-P4** | Tooltips a11y on icons | The user uses a screen reader. | Navigate the "QC state" column icons or the Actions column (`<OpenInNewIcon/>`). | Thanks to `<Tooltip title="…">`, an `aria-label` is generated on the element; the reader reads the description (e.g. "Data valid"/"Data invalid") instead of ignoring the SVG or reading raw code. |
 | ♿ **TC-P5** | Action-bar focus management | UVP samples are loaded. | Select a UVP row, then focus its **DELETE** button. | • DELETE is disabled (and skipped by keyboard focus) until a row is selected.<br>• Once enabled it takes the keyboard focus. |
 | ♿ **TC-P6** | Select-all activates UVP actions | The UVP grid is loaded. | Select all rows. | The UVP action buttons become enabled. |
+
+### P2. QC Tab (`ProjectQcTab`, `ProjectQcItem` & `useProjectQcTab`)
+
+*`features/projects/components/ProjectQcTab.test.tsx` (TC-QT) · `features/projects/hooks/useProjectQcTab.test.ts` (TC-QTH) · `features/projects/utils/qcStatus.test.ts` (TC-QTU)*
+
+The QC tab (slug `qc`, after DATA, shown to whoever sees the Data tab) lists the imported samples of the project with their QC graphs and their visual QC status. Every sample is loaded once (`searchProjectSamples`, all rows, by name); the status filter (**Pending** by default, **Validated**, **Rejected**, **All**, each with its count), the name search and the selection brought from the Data tab (**REVIEW QC**, with **SHOW ALL SAMPLES** to leave it) pick the samples listed. The list is drawn up when a filter changes, not when a status does: a card just validated stays in place with its new status.
+
+The graphs come from `GET /projects/:id/samples/:sample_id/qc-graphs`, one sample at a time, through `useQcGraphsQueue`, the queue of the pre-import review: the cards on screen first, the computed graphs kept across pages and filters, and the look-ahead paused once 20 samples (`QC_TAB_LOOK_AHEAD_LIMIT`) wait to be reviewed. The cards scroll in a panel of their own, mounted near the visible area and reviewed as in the pre-import review (`qcCardWindow`), with the same page sizes.
+
+Members and admins change the status on each card: **VALIDATE** (graphs shown) and **REJECT** (a reason is required) on a pending sample, **BACK TO PENDING** on a validated or rejected one (confirmed; the confirmation warns when a validated sample is already in EcoTaxa, whose objects are not touched), **DELETE** on a rejected one for managers and admins (a `DELETE_SAMPLE` task). **VALIDATE N REVIEWED** in the bar of the page controls validates, after a confirmation, the pending samples whose graphs the operator went through during the visit, one request each; a refusal does not stop the others and is reported. The card shows who decided, when, and the reason of a rejection.
+
+| ID | Title | Preconditions | Steps | Expected Result |
+| --- | --- | --- | --- | --- |
+| **TC-QT1** | Pending first, validate in place | Samples a and d pending, b validated, c rejected; a member. | Open the tab, click **VALIDATE** on a. | • **Pending (2)** is selected and a, d are listed.<br>• a reads Validated, "Validated by …, UTC …", offers **BACK TO PENDING**, and stays listed; the count becomes **Pending (1)**. |
+| **TC-QT2** | Read only | `canChangeStatus` false. | Open the tab. | The graphs and the statuses are shown; no status button, no **VALIDATE N REVIEWED**. |
+| **TC-QT3** | Reject with a reason | A member. | **REJECT** on a, type a reason, confirm. | • **REJECT** of the dialog stays disabled while the reason is blank.<br>• `setSampleVisualQc(7, 1, 'REJECTED', reason)`; the card shows Rejected and the reason. |
+| **TC-QT4** | Buttons per status and role | **All** selected. | Look at b (validated) and c (rejected), as a member then as a manager. | • b: **BACK TO PENDING** only.<br>• c: its reason, **BACK TO PENDING**, and **DELETE** for a manager only. |
+| **TC-QT5** | VALIDATE N REVIEWED | a and d pending, their graphs shown (JSDOM: every settled card of the page is reviewed). | Click **VALIDATE 2 REVIEWED**, confirm **VALIDATE 2**. | a then d are validated; the button reads **VALIDATE REVIEWED**, disabled. |
+| **TC-QT6** | Graphs unavailable | The graphs of a fail. | Open the tab, then **RETRY**. | • "QC graphs unavailable"; **VALIDATE** disabled, **REJECT** enabled.<br>• After RETRY the graphs show and **VALIDATE** is enabled. |
+| **TC-QT7** | Filters | — | Pick **Rejected**, then **All** and search "B", then "zzz". | c alone; then b alone with **All (1)**; then "No sample matches these filters." |
+| **TC-QT8** | From the Data tab | `initialSampleIds` [2, 3]. | Open the tab, then **SHOW ALL SAMPLES**. | "Showing the 2 samples selected in the Data tab.", b and c listed (**All**); then every sample. |
+| **TC-QTH1** | Load and graphs (hook) | — | Mount the hook. | One `searchProjectSamples` call (`page 1`, no filter, `asc(sample_name)`); a and d listed; the counts per status; the graphs asked for by sample id, one after the other. |
+| **TC-QTH2** | Data tab selection (hook) | `initialSampleIds` [2, 3]. | Mount, then `clearDataSelection()`. | **All** filter with b, c; then every sample. |
+| **TC-QTH3** | Status change and filters (hook) | — | Validate a, then filter **All**, then **Pending**. | a stays listed as validated; **All** asks only for the graphs not computed yet; **Pending** then lists d alone. |
+| **TC-QTH4** | Reject and refusal (hook) | The second change is refused. | Reject a, then d. | a is rejected with its reason; d stays pending, the refusal is shown, nothing stays busy. |
+| **TC-QTH5** | Back to pending (hook) | — | Refuse the confirmation for b, accept it for c. | Nothing sent for b; c is pending again, and the confirmation said the reason of its rejection is erased. |
+| **TC-QTH6** | Batch validation (hook) | 4 pending samples, the graphs of c fail; a, b, c reviewed; the validation of a is refused. | `validateReviewed()`. | Only a and b are sent; b is validated, a stays pending and is reported in a warning. |
+| **TC-QTH7** | Delete a rejected sample (hook) | The task ends DONE. | `deleteSample('c')`. | `deleteProjectSample(7, 3)`, the task is waited for, c leaves the list and the samples. |
+| **TC-QTH8** | Look-ahead (hook) | 40 pending samples. | Mount, then review 2. | Pages of 10; 20 samples asked for, then 2 more. |
+| **TC-QTU1-5** | Status rules | — | `visualQcStatusOf`, `filterQcSamples`, `countQcStatuses`, `qcSamplesToValidateInBatch`, `stripEmail`. | Unknown status = pending; the filters combine; the counts; only reviewed pending samples with graphs are batch-validated; the validator without the email. |
 
 ### Q. Tasks Page (`TasksPage` — `/tasks`)
 
