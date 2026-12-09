@@ -26,6 +26,7 @@ import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { ConfirmWarningMessage } from "@/shared/components/ConfirmWarningMessage";
 import { useLeaveSignal } from "@/shared/hooks/useLeaveSignal";
 import { ALL_PAGE_SIZE, toRequestLimit } from "@/shared/utils/pageSizeOptions";
+import { isQcPending, useQcBatchValidation, type QcBatchSample } from "./useQcBatchValidation";
 
 /**
  * 0-based index of the last page that holds rows. A page past it comes back
@@ -420,6 +421,43 @@ export const useProjectDataTab = (projectId: number, { withLinkedSamples = true 
         }
     };
 
+    // --- Visual QC "à la chaîne" ---------------------------------------------
+    // The selected samples of the list on screen that are not validated yet (pending, or rejected):
+    // the ones a batch validation is offered for.
+    const qcValidation = useQcBatchValidation(projectId);
+    const selectedUvpIds = new Set(getSelectedUvpSampleIds(selectedUvpSamples));
+    const selectedPendingUvpSamples: QcBatchSample[] = uvpSamples
+        .filter((sample) => selectedUvpIds.has(sample.sample_id) && isQcPending(sample))
+        .map(({ sample_id, sample_name }) => ({ sample_id, sample_name }));
+
+    const handleOpenQcValidation = () => qcValidation.open(selectedPendingUvpSamples);
+
+    const handleValidateQc = async () => {
+        const signal = leaveSignal();
+        setIsActionRunning(true);
+        try {
+            const { validated, failed } = await qcValidation.validateAll();
+            if (signal.aborted) return;
+            if (failed.length === 0) {
+                showSnackbar(`QC validated for ${validated.length} sample(s).`, "success");
+            } else {
+                const failedNames = failed.map(({ sample, message }) => `${sample.sample_name} (${message})`).join(", ");
+                showSnackbar(
+                    `QC validated for ${validated.length} sample(s); ${failed.length} could not be validated: ${failedNames}`,
+                    validated.length > 0 ? "warning" : "error",
+                );
+            }
+            // The validated samples leave the selection; the refused ones stay selected for a retry.
+            const validatedIds = new Set(validated.map((sample) => sample.sample_id));
+            setSelectedUvpSamples((prev) => (prev.type === "include"
+                ? { type: "include", ids: new Set(Array.from(prev.ids).filter((id) => !validatedIds.has(Number(id)))) }
+                : prev));
+            fetchUvpSamples();
+        } finally {
+            setIsActionRunning(false);
+        }
+    };
+
     const handleDeleteEcoTaxaSamples = async () => {
         const selectedNames = getSelectedEcoTaxaSampleNames(selectedEcoTaxaSamples);
         if (selectedNames.length === 0) return;
@@ -513,6 +551,10 @@ export const useProjectDataTab = (projectId: number, { withLinkedSamples = true 
         handleDeleteUvpSamples,
         handleDeleteEcoTaxaSamples,
         handleDeleteCtdSamples,
+        qcValidation,
+        selectedPendingUvpSamples,
+        handleOpenQcValidation,
+        handleValidateQc,
         buildEcoTaxaSampleUrl,
         snackbar,
         closeSnackbar,

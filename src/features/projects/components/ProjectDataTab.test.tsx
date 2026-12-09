@@ -11,6 +11,8 @@ vi.mock('../api/projects.api', () => ({
     deleteProjectSamples: vi.fn(),
     deleteProjectEcoTaxaSamples: vi.fn(),
     deleteProjectCtdSamples: vi.fn(),
+    getSampleQcGraphs: vi.fn(),
+    setSampleVisualQc: vi.fn(),
     waitForTask: vi.fn(),
     isTaskDone: (status: string | undefined) => status === 'DONE',
     isTaskCancelled: (status: string | undefined) => status === 'CANCELLED',
@@ -25,8 +27,8 @@ vi.mock('@/shared/api/ecotaxa.api', () => ({
 }));
 
 import { searchProjectSamples, searchProjectEcoTaxaSamples, searchProjectCtdSamples } from '../api/projects.api';
-import { deleteProjectSamples, getProjectById, waitForTask } from '../api/projects.api';
-import type { Project, EcoTaxaSampleData, Task } from '../api/projects.api';
+import { deleteProjectSamples, getProjectById, getSampleQcGraphs, setSampleVisualQc, waitForTask } from '../api/projects.api';
+import type { Project, EcoTaxaSampleData, SampleData, SampleQcGraphs, Task } from '../api/projects.api';
 import { getEcoTaxaInstances } from '@/shared/api/ecotaxa.api';
 import type { EcoTaxaInstance } from '@/features/userProfile/api/profile.api';
 import { ProjectDataTab } from './ProjectDataTab';
@@ -416,6 +418,88 @@ describe('III. DATA TAB (ProjectDataTab)', () => {
             } finally {
                 openSpy.mockRestore();
             }
+        });
+    });
+
+    describe('Visual QC "à la chaîne"', () => {
+        const qcGraphs = (sample_name: string): SampleQcGraphs => ({
+            sample_id: 2,
+            sample_name,
+            instrument_model: 'UVP5HD',
+            depth_unit: 'm',
+            visual_qc_status_label: 'PENDING',
+            image_depth_profile: {
+                points: [{ image_index: 0, image_id: '10', depth_m: 5, is_selected: true }],
+                filter_first_image: '10',
+                filter_last_image: '10',
+                total_images: 1,
+                selected_images: 1,
+            },
+            imaged_volume_profile: { bin_size_m: 1, suggested_scale: 'linear', series: [] },
+            particle_lpm_profile: { bin_size_m: 1, suggested_scale: 'linear', series: [] },
+            black_profile: null,
+            image_filtering: {
+                first_image: '10',
+                last_image: '10',
+                last_image_used: '10',
+                removed_images: { count: 0, percent: 0 },
+            },
+        });
+
+        // TC-P27: the selection's pending samples are reviewed in the QC dialog, then validated together.
+        it('TC-P27 - VALIDATE QC reviews the pending selected samples and validates them', async () => {
+            vi.mocked(getSampleQcGraphs).mockResolvedValue(qcGraphs('UVP-2'));
+            vi.mocked(setSampleVisualQc).mockResolvedValue({} as SampleData);
+            const user = userEvent.setup();
+            renderTab();
+            await waitForGridText('UVP-1');
+
+            const validateQc = screen.getByRole('button', { name: /VALIDATE QC/i });
+            expect(validateQc).toBeDisabled();
+
+            await user.click(screen.getAllByRole('checkbox')[0]);
+            // UVP-1 is already validated: only UVP-2 is offered.
+            const enabled = await screen.findByRole('button', { name: 'VALIDATE QC (1)' });
+            await user.click(enabled);
+
+            const dialog = await screen.findByRole('dialog');
+            expect(dialog).toHaveTextContent('You are about to validate 1 sample : UVP-2');
+            await waitFor(() => expect(getSampleQcGraphs).toHaveBeenCalledWith(77, 2));
+            expect(getSampleQcGraphs).not.toHaveBeenCalledWith(77, 1);
+
+            // JSDOM has no layout: the content "fits", so the page counts as scrolled through once its graphs are in.
+            const validate = await screen.findByRole('button', { name: 'VALIDATE 1 SAMPLE' });
+            await waitFor(() => expect(validate).toBeEnabled());
+            const searchesBefore = vi.mocked(searchProjectSamples).mock.calls.length;
+            await user.click(validate);
+
+            await waitFor(() => expect(setSampleVisualQc).toHaveBeenCalledWith(77, 2, 'VALIDATED'));
+            expect(setSampleVisualQc).toHaveBeenCalledTimes(1);
+            expect(await screen.findByText('QC validated for 1 sample(s).')).toBeInTheDocument();
+            await waitFor(() => expect(vi.mocked(searchProjectSamples).mock.calls.length).toBeGreaterThan(searchesBefore));
+        }, 20000);
+
+        // TC-P28: no validation from this screen without the graphs.
+        it('TC-P28 - VALIDATE stays disabled while a sample has no QC graphs', async () => {
+            vi.mocked(getSampleQcGraphs).mockRejectedValue(new Error('Cannot get sample QC graphs'));
+            const user = userEvent.setup();
+            renderTab();
+            await waitForGridText('UVP-2');
+
+            await user.click(screen.getAllByRole('checkbox')[0]);
+            await user.click(await screen.findByRole('button', { name: 'VALIDATE QC (1)' }));
+
+            expect(await screen.findByText('QC graphs unavailable')).toBeInTheDocument();
+            expect(screen.getByText(/1 sample has no QC graphs/)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'VALIDATE 1 SAMPLE' })).toBeDisabled();
+            expect(setSampleVisualQc).not.toHaveBeenCalled();
+        }, 20000);
+
+        // TC-P29: QC validation is member-level.
+        it('TC-P29 - no VALIDATE QC action for a user without privilege', async () => {
+            renderTab({ canImport: false, canManage: false });
+            await waitFor(() => screen.getByText('UVP-1'), { timeout: 10000 });
+            expect(screen.queryByRole('button', { name: /VALIDATE QC/i })).not.toBeInTheDocument();
         });
     });
 

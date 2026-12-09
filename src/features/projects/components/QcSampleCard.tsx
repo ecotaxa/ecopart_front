@@ -209,9 +209,11 @@ interface QcSampleCardProps {
     sample: SampleQcGraphs;
     onRemove: (sampleName: string) => void;
     removeDisabled?: boolean;
+    /** Label of the remove button (the pre-import review removes the sample from the import). */
+    removeLabel?: string;
 }
 
-export const QcSampleCard: React.FC<QcSampleCardProps> = ({ sample, onRemove, removeDisabled }) => (
+export const QcSampleCard: React.FC<QcSampleCardProps> = ({ sample, onRemove, removeDisabled, removeLabel = "REMOVE FROM IMPORT" }) => (
     <SectionCard sx={{ mb: 3 }}>
         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
             <Typography variant="subtitle2" fontWeight="bold">Sample : {sample.sample_name}</Typography>
@@ -222,7 +224,7 @@ export const QcSampleCard: React.FC<QcSampleCardProps> = ({ sample, onRemove, re
                 sx={{ fontWeight: "bold" }}
                 size="small"
             >
-                REMOVE FROM IMPORT
+                {removeLabel}
             </Button>
         </Box>
         <QcSampleGraphs sample={sample} />

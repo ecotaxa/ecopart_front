@@ -912,7 +912,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 
 ### P. Data Tab (`ProjectDataTab` & `useProjectDataTab`)
 
-*`features/projects/components/ProjectDataTab.test.tsx` · `features/projects/hooks/useProjectDataTab.test.tsx`*
+*`features/projects/components/ProjectDataTab.test.tsx` · `features/projects/hooks/useProjectDataTab.test.tsx` · `features/projects/hooks/useQcBatchValidation.test.ts`*
 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -939,6 +939,14 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-P20** | No dead bulk button | Default rendering. | Render the tab. | The former **OPEN IN ECOTAXA** button is gone (a row click opens the sample in EcoTaxa). |
 | **TC-P21** | Empty UVP page after a delete (hook) | The UVP page comes back empty after a delete. | Delete the samples of the last page. | The hook steps back to the last non-empty page and reloads it. |
 | **TC-P22** | Empty EcoTaxa page (hook) | The EcoTaxa page comes back empty. | Load a page past the end. | The hook steps back to the last non-empty page. |
+| **TC-P23** | Batch QC graphs loading (hook) | `useQcBatchValidation` is opened on 2 pages + 3 samples (100 per page). | Wait, then move to page 2. | • The graphs are fetched one sample at a time (`GET …/samples/:id/qc-graphs`), the page on screen then the next one.<br>• The third page is only fetched once page 2 is shown. |
+| **TC-P24** | Batch QC RETRY (hook) | The graphs of a sample fail. | Mark it reviewed, then RETRY. | The sample is fetched again and has to be reviewed again. |
+| **TC-P25** | REMOVE FROM VALIDATION (hook) | A review of 2 samples is open. | Remove one, then the other. | The first removal drops it from the list; emptying the list closes the review. |
+| **TC-P26** | Batch QC validation (hook) | 3 samples, the server refuses the 2nd. | Call `validateAll()`. | • `PATCH …/visual-qc` (`VALIDATED`) is sent for each sample, one after the other; the refusal does not stop the 3rd.<br>• The result lists the validated and the refused samples; the review closes. |
+| **TC-P26b** | Samples offered for validation | — | `isQcPending` on PENDING, REJECTED, VALIDATED. | Every status but VALIDATED is offered. |
+| **TC-P27** | VALIDATE QC from the Data tab | A member; UVP-1 is VALIDATED, UVP-2 is not. | Select all, click **VALIDATE QC (1)**, then **VALIDATE 1 SAMPLE** once the graphs are in. | • Only UVP-2 is reviewed (its graphs are fetched, not UVP-1's).<br>• It is validated, a success snackbar is shown and the UVP list is reloaded. |
+| **TC-P28** | No validation without graphs | The QC graphs of the sample fail. | Open the QC validation. | "QC graphs unavailable" is shown and **VALIDATE** stays disabled. |
+| **TC-P29** | VALIDATE QC is member-level | `canImport` is false. | Render the tab. | No **VALIDATE QC** button. |
 | — | UVP sample search (hook) | — | Pick a search attribute and type. | The UVP samples are searched on that attribute, back on the first page with no selection. |
 | — | CTD search (hook) | — | Type a sample name in the CTD search. | The CTD links are filtered on the sample name and their selection is dropped. |
 | ♿ **TC-P4** | Tooltips a11y on icons | The user uses a screen reader. | Navigate the "QC state" column icons or the Actions column (`<OpenInNewIcon/>`). | Thanks to `<Tooltip title="…">`, an `aria-label` is generated on the element; the reader reads the description (e.g. "Data valid"/"Data invalid") instead of ignoring the SVG or reading raw code. |

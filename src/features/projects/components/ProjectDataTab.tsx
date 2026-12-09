@@ -5,6 +5,7 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close"; // Used for Delete based on mockup
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { DataGrid, type GridColDef, type GridRenderCellParams } from "@mui/x-data-grid";
 
@@ -44,6 +45,7 @@ const ecoTaxaDeleteInfoContent = (
 );
 
 import { UVP_SEARCH_ATTRIBUTES, useProjectDataTab, type UvpSearchAttribute } from "../hooks/useProjectDataTab";
+import { QcValidationDialog } from "./QcValidationDialog";
 import type { EcoTaxaSampleData, SampleData, CtdSampleData } from "../api/projects.api";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
 
@@ -113,6 +115,7 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
 
         isActionRunning,
         handleDeleteUvpSamples, handleDeleteEcoTaxaSamples, handleDeleteCtdSamples,
+        qcValidation, selectedPendingUvpSamples, handleOpenQcValidation, handleValidateQc,
         buildEcoTaxaSampleUrl,
         snackbar, closeSnackbar
     } = useProjectDataTab(projectId, { withLinkedSamples: canImport });
@@ -253,6 +256,16 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'grey.100', p: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
                     <Typography variant="body2" fontWeight="bold">{uvpSelectionCount} items selected</Typography>
                     <Stack direction="row" spacing={2}>
+                        {/* QC validation is member-level, like the Validate QC button of a sample. */}
+                        {canImport && (
+                            <Tooltip title={uvpSelectionCount > 0 && selectedPendingUvpSamples.length === 0 ? "The selected samples are already validated." : ""}>
+                                <span>
+                                    <Button variant="text" color="success" disabled={selectedPendingUvpSamples.length === 0 || isActionRunning} onClick={handleOpenQcValidation} startIcon={<FactCheckIcon />} sx={{ fontWeight: 'bold' }}>
+                                        VALIDATE QC{selectedPendingUvpSamples.length > 0 ? ` (${selectedPendingUvpSamples.length})` : ""}
+                                    </Button>
+                                </span>
+                            </Tooltip>
+                        )}
                         {canManage && (
                             <Button variant="text" color="inherit" disabled={uvpSelectionCount === 0 || isActionRunning} onClick={handleDeleteUvpSamples} startIcon={<CloseIcon />} sx={{ fontWeight: 'bold', color: 'text.secondary' }}>
                                 DELETE
@@ -413,6 +426,24 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
                     </Box>
                 </>
             )}
+
+            <QcValidationDialog
+                open={qcValidation.isOpen}
+                onClose={qcValidation.close}
+                samples={qcValidation.samples}
+                graphs={qcValidation.graphs}
+                page={qcValidation.page}
+                pageCount={qcValidation.pageCount}
+                pageSamples={qcValidation.pageSamples}
+                onPageChange={qcValidation.setPage}
+                reviewedNames={qcValidation.reviewedNames}
+                onSamplesReviewed={qcValidation.markReviewed}
+                onRemoveSample={qcValidation.removeSample}
+                onRetrySample={qcValidation.retrySample}
+                isValidating={qcValidation.isValidating}
+                validatedCount={qcValidation.validatedCount}
+                onValidate={handleValidateQc}
+            />
 
             <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={closeSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
                 <Alert onClose={closeSnackbar} severity={snackbar.severity} variant="filled" sx={{ width: "100%" }}>
