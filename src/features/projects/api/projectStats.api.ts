@@ -92,6 +92,14 @@ export interface ProjectStatsSamples {
     unfiltered_uvp5hd: boolean;
     /** One entry per configured acquisition frequency, the earliest sampled first, the unknown one last. */
     acquisition_frequencies: ProjectStatsAcquisitionFrequency[];
+    /** When the project has data; missing from an older backend. */
+    sampling_dates?: ProjectStatsSamplingDates;
+}
+
+/** The sampling date of each sample, by sample type, earliest first (ISO, UTC); unreadable dates are left out. */
+export interface ProjectStatsSamplingDates {
+    depth: string[];
+    time: string[];
 }
 
 /** The samples acquired at one configured frequency, and when. */

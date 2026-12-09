@@ -12,6 +12,7 @@ import ProjectPrivacyTimeline from "./stats/ProjectPrivacyTimeline";
 import ProjectRawBackupSection from "./stats/ProjectRawBackupSection";
 import ProjectSamplesMap from "./stats/ProjectSamplesMap";
 import ProjectSamplesSummary from "./stats/ProjectSamplesSummary";
+import ProjectSamplingTimeline from "./stats/ProjectSamplingTimeline";
 import ProjectEcoTaxaSection from "./stats/ProjectEcoTaxaSection";
 
 interface StatsInfoRowProps {
@@ -68,8 +69,8 @@ interface ProjectStatsTabProps {
 
 /**
  * The STATS tab of a project (`GET /projects/:id/stats`): headline counters and the
- * privacy timeline always; the raw backup, the sample map, the sample types and
- * ranges and the EcoTaxa classification once the project has samples. A project
+ * privacy timeline always; the raw backup, the sample map, the sampling dates, the
+ * sample types and ranges and the EcoTaxa classification once the project has samples. A project
  * without sample gets the import card instead, and an unlinked one the EcoTaxa
  * link card, each offered only to who can act on it.
  */
@@ -123,6 +124,7 @@ export const ProjectStatsTab: React.FC<ProjectStatsTabProps> = ({
                             <>
                                 {stats.raw_backup && <ProjectRawBackupSection rawBackup={stats.raw_backup} projectId={projectId} />}
                                 <ProjectSamplesMap map={stats.map} projectId={projectId} canOpenSamples={canOpenSamples} />
+                                {stats.samples.sampling_dates && <ProjectSamplingTimeline dates={stats.samples.sampling_dates} />}
                                 <ProjectSamplesSummary samples={stats.samples} projectId={projectId} />
                                 {stats.ecotaxa.linked && <ProjectEcoTaxaSection ecotaxa={stats.ecotaxa} projectId={projectId} ecoTaxaProjectUrl={ecoTaxaProjectUrl} />}
                             </>

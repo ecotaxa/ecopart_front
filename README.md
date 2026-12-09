@@ -792,6 +792,8 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-S10** | Warning actions | The backend answers the mockup project; the EcoTaxa project page is known. | Render the tab. | Every warning is a link to the tab where to act (BACKUP, IMPORT, DATA, METADATA); *classification uncompleted* opens the EcoTaxa project in a new tab. |
 | **TC-S11** *(stats)* | Map popups link to the sample | The user may see the figures. | Click a sample on the map. | The popup links to the sample page. |
 | **TC-S11b** *(stats)* | No sample link without figures | The user may not see the figures. | Click a sample on the map. | The popup carries no sample link. |
+| **TC-S12** *(stats)* | Data over time | The backend answers the mockup project: depth samples of a 1997 cruise, a 2009 one and a last one in June 2010. | Render the tab. | • The *Data over time* section gives the first (1997-05-02) and last (2010-06-15) sample dates.<br>• One row, Depth, with three blocks; hovering one gives its sample count and its dates (`Depth: 3 samples, 1997-05-02 to 1997-05-04`).<br>• The axis is labelled 2000, 2005, 2010. |
+| **TC-S12b** *(stats)* | Time samples, older backend | `sampling_dates` holds a single time sample, then is missing. | Render the tab twice. | • A Time row only, its block `Time: 1 sample, 2024-06-12`; the subtitle says every sample was taken on 2024-06-12.<br>• Without `sampling_dates` the section is not shown, the rest of the tab is. |
 
 ### J. Project Metadata Tab (`ProjectMetadataTab`)
 
