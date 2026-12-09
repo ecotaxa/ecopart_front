@@ -1,5 +1,5 @@
 import React from "react";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AlertColor } from "@mui/material";
@@ -21,9 +21,18 @@ import {
     importEcoTaxaSamples,
     importProjectCtdSamples,
     previewSamplesQcGraphs,
-    type SampleQcGraphs,
     type TaskLaunchResponse,
 } from "../api/projects.api";
+import {
+    chunkQcPages,
+    defaultQcPageSize,
+    nextQcSampleToFetch,
+    qcPageOfSample,
+    qcSamplesToValidate,
+    type QcImportValidation,
+    type QcPageSize,
+    type QcSampleState,
+} from "../utils/qcReview";
 
 // The preview endpoint rejects the whole batch when any name is not importable, with a message like
 // "Samples not importable: a (reason), b (reason)". Extract those names (restricted to the ones we
@@ -63,10 +72,10 @@ const describeQcPreviewError = (error: unknown): string => {
     if (/session expired/i.test(message)) {
         return "Your session expired — sign in again to load the graphs.";
     }
-    // The preview reads each sample's raw data from the source folder, one after the other (a UVP5
-    // sample takes 10-20 s): a large selection can outlast the gateway in front of the API.
+    // One sample per request: the gateway in front of the API only gives up on a sample that is very
+    // long to read (a deployment of millions of images), or when the server is busy.
     if (isGatewayFailure(error)) {
-        return "The server took too long to compute the graphs. Preview fewer samples at a time.";
+        return "The server took too long to compute the graphs of this sample. Retry; if it fails again, the sample can be imported as pending.";
     }
     return message || "The graphs could not be loaded.";
 };
@@ -88,6 +97,13 @@ const describeListingError = (error: unknown): string => {
 
 type ImportList = "raw" | "ecoTaxa" | "ctd";
 
+// Pause before the raw list is asked again while the back still checks or counts samples.
+export const RAW_SAMPLES_REFRESH_MS = 5000;
+
+// A sample the back refused, or has not checked yet, cannot be imported.
+export const isImportableRawSample = (sample: ImportableRawSample): boolean =>
+    sample.qc_lvl1 !== false && sample.qc_lvl1 !== null;
+
 export const useProjectImportTab = (projectId: number) => {
     const queryClient = useQueryClient();
     // Every import queues a background task: tell the task grids (any page) to refresh.
@@ -96,6 +112,8 @@ export const useProjectImportTab = (projectId: number) => {
     // --- 1. LOCAL STATE ---
 
     const [rootFolderPath, setRootFolderPath] = useState<string>("Loading...");
+    // Picks the page size a QC review opens with; undefined until the project has loaded.
+    const [instrumentModel, setInstrumentModel] = useState<string | undefined>(undefined);
 
     // Raw (UVP) Samples State
     const [rawSamples, setRawSamples] = useState<ImportableRawSample[]>([]);
@@ -142,14 +160,23 @@ export const useProjectImportTab = (projectId: number) => {
     const [isQcModalOpen, setIsQcModalOpen] = useState(false);
     const [importAllUvpFlag, setImportAllUvpFlag] = useState(false);
     // Working set for the pre-import QC review: the names that will actually be imported (drives the
-    // subtitle count and the import call), plus the graph datasets fetched for each of them.
+    // subtitle count and the import call). One list for every page of the review.
     const [qcSampleNames, setQcSampleNames] = useState<string[]>([]);
-    const [qcPreviews, setQcPreviews] = useState<SampleQcGraphs[]>([]);
-    // Names the preview endpoint rejected as not importable: no QC graphs, but still shown so the
-    // operator can remove them (they would otherwise fail the whole import).
-    const [qcNotImportable, setQcNotImportable] = useState<string[]>([]);
-    const [loadingQcPreview, setLoadingQcPreview] = useState(false);
-    const [qcPreviewError, setQcPreviewError] = useState<string | null>(null);
+    // Preview state of each sample. Kept for the whole review, whatever the page on screen: the
+    // operator may go back several pages, and a UVP5 sample takes 11 to 17 s to compute again.
+    const [qcSamples, setQcSamples] = useState<Record<string, QcSampleState>>({});
+    // Page of the review on screen (0-based; clamped below when removals shorten the list).
+    const [qcPageIndex, setQcPageIndex] = useState(0);
+    const [qcPageSize, setQcPageSizeState] = useState<QcPageSize>("all");
+    // Samples whose cards are in or near the visible area, in list order, as the dialog reports them.
+    // A long page (or "all") is fetched from what the operator looks at, not from its top.
+    const [qcVisibleNames, setQcVisibleNamesState] = useState<string[]>([]);
+    // Samples whose graphs (or error) the operator has scrolled past: what an import of the reviewed
+    // samples validates (see qcSamplesToValidate).
+    const [qcReviewedNames, setQcReviewedNames] = useState<ReadonlySet<string>>(new Set());
+    // Samples the operator chose to import as pending although their graphs are there (a doubt to
+    // settle later): no import validates them.
+    const [qcKeptPendingNames, setQcKeptPendingNames] = useState<ReadonlySet<string>>(new Set());
 
     // Notifications
     const [snackbar, setSnackbar] = useState<{ open: boolean; message: React.ReactNode; severity: AlertColor }>({
@@ -197,6 +224,25 @@ export const useProjectImportTab = (projectId: number) => {
 
     const loadRawSamples = useCallback((id: number) =>
         loadList("raw", id, getImportableRawSamples, setRawSamples, setLoadingRaw, setRawError), [loadList]);
+    // The back answers the raw list before it has read the archive of each sample (QC and vignette
+    // count null) and reads them afterwards: the list is asked again until nothing is null. The rows
+    // stay shown meanwhile, without the loading state, and a failed attempt is only tried again.
+    const [rawRefreshAttempt, setRawRefreshAttempt] = useState(0);
+    useEffect(() => {
+        if (!rawSamples.some((sample) => sample.qc_lvl1 === null || sample.vignette_number === null)) return;
+        const timer = setTimeout(async () => {
+            const request = lastListRequest.current.raw;
+            const isLastRequest = () => shownProjectId.current === projectId && lastListRequest.current.raw === request;
+            try {
+                const samples = await getImportableRawSamples(projectId);
+                if (isLastRequest()) setRawSamples(samples || []);
+            } catch {
+                if (isLastRequest()) setRawRefreshAttempt((attempt) => attempt + 1);
+            }
+        }, RAW_SAMPLES_REFRESH_MS);
+        return () => clearTimeout(timer);
+    }, [rawSamples, projectId, rawRefreshAttempt]);
+
     const loadEcoTaxaSamples = useCallback((id: number) =>
         loadList("ecoTaxa", id, getImportableEcoTaxaSamples, setEcoTaxaSamples, setLoadingEcoTaxa, setEcoTaxaError), [loadList]);
     const loadCtdSamples = useCallback((id: number) =>
@@ -209,6 +255,7 @@ export const useProjectImportTab = (projectId: number) => {
             .then((project) => {
                 if (shownProjectId.current !== projectId) return;
                 setRootFolderPath(project.root_folder_path || "No path defined");
+                setInstrumentModel(project.instrument_model);
                 // Use ecotaxa_project_id to determine link status, not ecotaxa_project_name
                 // (name can be null even if project is linked)
                 setHasEcoTaxaProject(project.ecotaxa_project_id != null);
@@ -226,9 +273,56 @@ export const useProjectImportTab = (projectId: number) => {
         return () => { shownProjectId.current = null; };
     }, [projectId, loadRawSamples, loadEcoTaxaSamples, loadCtdSamples]);
 
-    // Identifies the latest QC preview request: a response belonging to an older
-    // request (modal closed and reopened with another selection) is ignored.
-    const qcPreviewRequestId = useRef(0);
+    // --- QC review pages ---
+    const qcPages = useMemo(() => chunkQcPages(qcSampleNames, qcPageSize), [qcSampleNames, qcPageSize]);
+    const qcPageCount = qcPages.length;
+    const qcPage = Math.min(qcPageIndex, Math.max(qcPageCount - 1, 0));
+    const qcPageNames = useMemo(() => qcPages[qcPage] ?? [], [qcPages, qcPage]);
+
+    // One preview request at a time, one sample per request: a request never gets near the proxy
+    // timeout, a broken sample only fails its own card, and the cards fill in as they arrive. While
+    // the dialog is open, the samples on screen are always asked for; the look-ahead beyond them pauses
+    // at QC_LOOK_AHEAD_LIMIT samples not reviewed yet and resumes as the operator reviews them, hence
+    // the reviewed names among the dependencies.
+    // `qcInFlight` holds the id of the request in flight for the current review: a response whose id
+    // no longer matches (the review was restarted meanwhile) is dropped.
+    const qcInFlight = useRef<number | null>(null);
+    const qcRequestCounter = useRef(0);
+
+    useEffect(() => {
+        if (!isQcModalOpen || qcInFlight.current !== null) return;
+        // The visible names may still describe the previous page right after a page change: only
+        // the ones on the page shown count, otherwise the page shown is fetched from its top.
+        const pageShown = new Set(qcPageNames);
+        const visibleOnPage = qcVisibleNames.filter((name) => pageShown.has(name));
+        const onScreen = visibleOnPage.length > 0 ? visibleOnPage : qcPageNames;
+        const next = nextQcSampleToFetch(qcSampleNames, qcSamples, onScreen, qcReviewedNames);
+        if (next === undefined) return;
+
+        const requestId = ++qcRequestCounter.current;
+        qcInFlight.current = requestId;
+        setQcSamples((prev) => ({ ...prev, [next]: { status: "loading" } }));
+
+        previewSamplesQcGraphs(projectId, [next])
+            .then(
+                (previews): QcSampleState => {
+                    const graphs = (previews || []).find((p) => p.sample_name === next);
+                    return graphs
+                        ? { status: "done", graphs }
+                        : { status: "error", message: "The server returned no graphs for this sample." };
+                },
+                (error): QcSampleState => {
+                    if (parseNotImportableSamples(error, [next]).length > 0) return { status: "notImportable" };
+                    console.error(`Failed to load the QC preview of ${next}`, error);
+                    return { status: "error", message: describeQcPreviewError(error) };
+                },
+            )
+            .then((state) => {
+                if (qcInFlight.current !== requestId) return;
+                qcInFlight.current = null;
+                setQcSamples((prev) => ({ ...prev, [next]: state }));
+            });
+    }, [isQcModalOpen, qcSampleNames, qcSamples, qcPageNames, qcVisibleNames, qcReviewedNames, projectId]);
 
     // --- 3. ACTIONS ---
 
@@ -286,59 +380,84 @@ export const useProjectImportTab = (projectId: number) => {
         return Array.from(selectionModel.ids).map(String);
     };
 
-    const handlePreImportRawSamples = async (importAll: boolean = false) => {
+    const handlePreImportRawSamples = (importAll: boolean = false) => {
         // A sample that failed the level-1 QC can't be selected in the grid, and the
         // backend refuses the whole import when one is sent: IMPORT ALL skips them too.
-        const allRawSampleNames = rawSamples.filter((s) => s.qc_lvl1 !== false).map((s) => s.sample_name);
+        const allRawSampleNames = rawSamples.filter(isImportableRawSample).map((s) => s.sample_name);
         const names = importAll
             ? allRawSampleNames
             : getSelectedSampleNames(selectedRawSamples, allRawSampleNames);
 
         if (names.length === 0) return showSnackbar("No samples to import.", "warning");
 
+        // A new review: any response still on its way for the previous one is dropped, and the
+        // graphs are fetched again from the first page (see the effect above).
+        qcInFlight.current = null;
         setImportAllUvpFlag(importAll);
         setQcSampleNames(names);
-        setQcPreviews([]);
-        setQcNotImportable([]);
-        setQcPreviewError(null);
+        setQcSamples({});
+        setQcPageIndex(0);
+        setQcPageSizeState(defaultQcPageSize(instrumentModel, names.length));
+        setQcVisibleNamesState([]);
+        setQcReviewedNames(new Set());
+        setQcKeptPendingNames(new Set());
         setIsQcModalOpen(true);
+    };
 
-        const requestId = ++qcPreviewRequestId.current;
-        const isStale = () => requestId !== qcPreviewRequestId.current;
+    const setQcPage = (page: number) => setQcPageIndex(Math.max(0, page));
 
-        // Fetch the QC graph datasets so the operator can review quality before committing.
-        setLoadingQcPreview(true);
-        try {
-            const previews = await previewSamplesQcGraphs(projectId, names);
-            if (isStale()) return;
-            setQcPreviews(previews || []);
-        } catch (error) {
-            if (isStale()) return;
-            // The endpoint is all-or-nothing: if ANY requested name is not importable it rejects the
-            // whole batch. Peel those out so the importable samples still get their QC cards, and show
-            // the rest as removable error entries. Any other failure is surfaced as a global warning.
-            const notImportable = parseNotImportableSamples(error, names);
-            if (notImportable.length > 0) {
-                setQcNotImportable(notImportable);
-                const importable = names.filter((name) => !notImportable.includes(name));
-                if (importable.length > 0) {
-                    try {
-                        const previews = await previewSamplesQcGraphs(projectId, importable);
-                        if (isStale()) return;
-                        setQcPreviews(previews || []);
-                    } catch (retryError) {
-                        if (isStale()) return;
-                        console.error("Failed to load QC preview (retry)", retryError);
-                        setQcPreviewError(describeQcPreviewError(retryError));
-                    }
-                }
-            } else {
-                console.error("Failed to load QC preview", error);
-                setQcPreviewError(describeQcPreviewError(error));
-            }
-        } finally {
-            if (!isStale()) setLoadingQcPreview(false);
-        }
+    // A new page size shows the page holding the sample the operator is looking at, so that the
+    // change does not throw them elsewhere in the list.
+    const setQcPageSize = (size: QcPageSize) => {
+        const pageShown = new Set(qcPageNames);
+        const lookedAt = qcVisibleNames.find((name) => pageShown.has(name)) ?? qcPageNames[0];
+        setQcPageSizeState(size);
+        setQcPageIndex(qcPageOfSample(lookedAt === undefined ? 0 : qcSampleNames.indexOf(lookedAt), size));
+    };
+
+    // Called by the dialog on every scroll: the same names keep the same array, or each call would
+    // re-render the dialog, which reports them again.
+    const setQcVisibleNames = useCallback((names: string[]) => {
+        setQcVisibleNamesState((prev) =>
+            prev.length === names.length && prev.every((name, i) => name === names[i]) ? prev : names);
+    }, []);
+
+    // The dialog reports the samples of the page on screen once they have been scrolled through.
+    const markQcSamplesReviewed = useCallback((names: string[]) => {
+        setQcReviewedNames((prev) => {
+            if (names.every((name) => prev.has(name))) return prev;
+            const next = new Set(prev);
+            names.forEach((name) => next.add(name));
+            return next;
+        });
+    }, []);
+
+    // KEEP PENDING on a card, and its UNDO.
+    const keepQcSamplePending = useCallback((sampleName: string, keep: boolean) => {
+        setQcKeptPendingNames((prev) => {
+            if (prev.has(sampleName) === keep) return prev;
+            const next = new Set(prev);
+            if (keep) next.add(sampleName);
+            else next.delete(sampleName);
+            return next;
+        });
+    }, []);
+
+    // RETRY on a sample whose graphs could not be computed: forget its state, it is fetched again.
+    const retryQcSample = (sampleName: string) => {
+        setQcSamples((prev) => {
+            if (prev[sampleName]?.status !== "error") return prev;
+            const next = { ...prev };
+            delete next[sampleName];
+            return next;
+        });
+        // Seen as an error, not as graphs: the new result has to be reviewed again.
+        setQcReviewedNames((prev) => {
+            if (!prev.has(sampleName)) return prev;
+            const next = new Set(prev);
+            next.delete(sampleName);
+            return next;
+        });
     };
 
     // "REMOVE FROM IMPORT": drop a sample from the working set (import list, graphs and error entries).
@@ -346,8 +465,12 @@ export const useProjectImportTab = (projectId: number) => {
     const removeQcSample = (sampleName: string) => {
         const remaining = qcSampleNames.filter((name) => name !== sampleName);
         setQcSampleNames(remaining);
-        setQcPreviews((prev) => prev.filter((p) => p.sample_name !== sampleName));
-        setQcNotImportable((prev) => prev.filter((name) => name !== sampleName));
+        setQcSamples((prev) => {
+            if (!(sampleName in prev) || prev[sampleName].status === "loading") return prev;
+            const next = { ...prev };
+            delete next[sampleName];
+            return next;
+        });
         if (remaining.length === 0) {
             setIsQcModalOpen(false);
             showSnackbar("All samples removed — nothing to import.", "info");
@@ -355,11 +478,10 @@ export const useProjectImportTab = (projectId: number) => {
     };
 
     /**
-     * Commit the reviewed import. `markValidated` maps to the two footer actions: IMPORT & VALIDATE
-     * sends every remaining sample as `validated_samples` (marked VALIDATED at import), while
-     * IMPORT & PENDING sends none (they default to PENDING).
+     * Commit the reviewed import. The samples `validation` selects are sent as `validated_samples`
+     * (marked VALIDATED at import), the others default to PENDING.
      */
-    const confirmAndExecuteRawImport = async (markValidated: boolean = false) => {
+    const confirmAndExecuteRawImport = async (validation: QcImportValidation) => {
         setIsQcModalOpen(false);
         setIsImporting(true);
 
@@ -368,7 +490,7 @@ export const useProjectImportTab = (projectId: number) => {
         try {
             const response = await importRawSamples(projectId, {
                 samples: samplesToImport,
-                validated_samples: markValidated ? samplesToImport : [],
+                validated_samples: qcSamplesToValidate(validation, samplesToImport, qcSamples, qcReviewedNames, qcKeptPendingNames),
                 backup_project: enableAutoBackup,
                 backup_project_skip_already_imported: skipAlreadyImported
             });
@@ -490,6 +612,8 @@ export const useProjectImportTab = (projectId: number) => {
     return {
         rootFolderPath,
         rawSamples, loadingRaw, rawError, selectedRawSamples, setSelectedRawSamples,
+        // IMPORT ALL waits for it: it would leave out the samples not checked yet.
+        rawSamplesBeingChecked: rawSamples.some((sample) => sample.qc_lvl1 === null),
         rawSelectionCount: getSelectionCount(selectedRawSamples, rawSamples.length),
         retryRawSamples: () => void loadRawSamples(projectId),
 
@@ -508,7 +632,10 @@ export const useProjectImportTab = (projectId: number) => {
         isImporting,
 
         isQcModalOpen, setIsQcModalOpen, importAllUvpFlag,
-        qcSampleNames, qcPreviews, qcNotImportable, loadingQcPreview, qcPreviewError, removeQcSample,
+        qcSampleNames, qcSamples, qcPage, qcPageCount, qcPageNames, setQcPage,
+        qcPageSize, setQcPageSize, setQcVisibleNames,
+        qcReviewedNames, markQcSamplesReviewed, retryQcSample, removeQcSample,
+        qcKeptPendingNames, keepQcSamplePending,
 
         handlePreImportRawSamples, confirmAndExecuteRawImport, handleImportEcoTaxaSamples, handleImportCtdSamples,
         snackbar, closeSnackbar

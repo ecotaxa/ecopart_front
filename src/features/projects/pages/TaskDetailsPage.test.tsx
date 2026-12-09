@@ -3,18 +3,20 @@ import { screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, Routes, Route } from 'react-router-dom';
 
-vi.mock('../api/projects.api', () => ({
+vi.mock('../api/projects.api', async (importOriginal) => ({
     getOneTask: vi.fn(),
     getTaskLog: vi.fn(),
     deleteProjectTask: vi.fn(),
     cancelTask: vi.fn(),
+    relaunchImportWithoutFailedSamples: vi.fn(),
     downloadTaskFile: vi.fn(),
     getTaskLogRetention: vi.fn(),
     // Same rule as the real one: the EXPORT* task types
     isExportTask: vi.fn((task: { task_type?: string }) => (task.task_type ?? '').toUpperCase().startsWith('EXPORT')),
+    taskParamsOf: (await importOriginal<typeof import('../api/projects.api')>()).taskParamsOf,
 }));
 
-import { getOneTask, getTaskLog, getTaskLogRetention, deleteProjectTask, cancelTask, type Task } from '../api/projects.api';
+import { getOneTask, getTaskLog, getTaskLogRetention, deleteProjectTask, cancelTask, relaunchImportWithoutFailedSamples, type Task } from '../api/projects.api';
 import { ApiError } from '@/shared/api/http';
 import TaskDetailsPage from './TaskDetailsPage';
 import { renderWithRouter } from '@/test/utils';
@@ -25,6 +27,7 @@ const mockedGetOneTask = vi.mocked(getOneTask);
 const mockedGetTaskLog = vi.mocked(getTaskLog);
 const mockedDeleteProjectTask = vi.mocked(deleteProjectTask);
 const mockedCancelTask = vi.mocked(cancelTask);
+const mockedRelaunch = vi.mocked(relaunchImportWithoutFailedSamples);
 const mockedGetTaskLogRetention = vi.mocked(getTaskLogRetention);
 const DAY_MS = 86_400_000;
 
@@ -621,5 +624,109 @@ describe('TaskDetailsPage cancellation', () => {
         expect(await screen.findByText('Task cannot be cancelled')).toBeInTheDocument();
         // The page re-reads the task and shows its real, final status
         expect(await screen.findByDisplayValue('DONE')).toBeInTheDocument();
+    });
+});
+
+describe('TaskDetailsPage relaunch without the failed samples', () => {
+    // As the backend sends them: JSON text
+    const failedImport = (params: Record<string, unknown>, overrides: Partial<Task> = {}) =>
+        makeTask({ task_status: 'ERROR', task_params: JSON.stringify(params), ...overrides });
+    const relaunchButton = () => screen.queryByRole('button', { name: /RELAUNCH WITHOUT FAILED SAMPLES/i });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mockedGetTaskLog.mockResolvedValue('');
+        mockedGetTaskLogRetention.mockResolvedValue({ task_log_retention_days: 30 });
+        loginAs(1);
+    });
+
+    afterEach(() => {
+        logoutUser();
+    });
+
+    it('TC-S13: lets the owner relaunch a failed import without its failed samples, then opens the new task', async () => {
+        const user = userEvent.setup();
+        const confirm = answerConfirmDialogs(true);
+        mockedGetOneTask.mockImplementation((taskId) => Promise.resolve(taskId === 42
+            ? failedImport({ samples: ['a', 'b', 'c'], failed_samples: ['b'] })
+            : makeTask({ task_id: taskId, task_status: 'PENDING', task_params: JSON.stringify({ samples: ['a', 'c'], relaunch_of_task_id: 42 }) })));
+        mockedRelaunch.mockResolvedValue(makeTask({ task_id: 43, task_status: 'PENDING' }));
+        renderDetail();
+        await screen.findByText('IMPORT task [42]');
+
+        await user.click(relaunchButton()!);
+
+        await waitFor(() => expect(mockedRelaunch).toHaveBeenCalledWith(42));
+        const options = confirm.mock.calls[0][0];
+        expect(options.title).toBe('Relaunch task #42 without its failed samples');
+        renderWithRouter(<>{options.message}</>);
+        expect(screen.getByText(/imports the 2 other sample\(s\) of this task\. The 1 sample\(s\) it failed on are left out/)).toBeInTheDocument();
+        expect(screen.getByText('b')).toBeInTheDocument();
+        expect(await screen.findByText('IMPORT task [43]')).toBeInTheDocument();
+        expect(screen.getByText(/without the samples it failed on/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'task #42' })).toHaveAttribute('href', '/projects/77/tasks/42/general');
+    });
+
+    it('TC-S13b: does nothing when the confirmation is declined', async () => {
+        const user = userEvent.setup();
+        answerConfirmDialogs(false);
+        mockedGetOneTask.mockResolvedValue(failedImport({ samples: ['a', 'b'], failed_samples: ['a'] }));
+        renderDetail();
+        await screen.findByText('IMPORT task [42]');
+
+        await user.click(relaunchButton()!);
+
+        expect(mockedRelaunch).not.toHaveBeenCalled();
+    });
+
+    it('TC-S13c: lets an admin relaunch the import of another user', async () => {
+        loginAs(99, true);
+        mockedGetOneTask.mockResolvedValue(failedImport({ samples: ['a', 'b'], failed_samples: ['a'] }));
+        renderDetail();
+        await screen.findByText('IMPORT task [42]');
+
+        expect(relaunchButton()).toBeInTheDocument();
+    });
+
+    it.each([
+        ['to a user who neither owns the task nor is an admin', failedImport({ samples: ['a', 'b'], failed_samples: ['a'] }), 99],
+        ['for an import that succeeded', makeTask({ task_params: JSON.stringify({ samples: ['a', 'b'], failed_samples: ['a'] }) }), 1],
+        ['for an import that recorded no failed sample', failedImport({ samples: ['a', 'b'] }), 1],
+        ['when every sample failed', failedImport({ samples: ['a', 'b'], failed_samples: ['a', 'b'] }), 1],
+        ['for an export that failed', failedImport({ samples: ['a', 'b'], failed_samples: ['a'] }, { task_type: 'EXPORT' }), 1],
+    ])('TC-S13d: offers no relaunch %s', async (_situation, task, user_id) => {
+        loginAs(user_id);
+        mockedGetOneTask.mockResolvedValue(task);
+        renderDetail();
+        await screen.findByText(`${task.task_type} task [42]`);
+
+        expect(relaunchButton()).not.toBeInTheDocument();
+    });
+
+    it('TC-S13e: links an import already relaunched to its relaunch instead of offering it again', async () => {
+        mockedGetOneTask.mockResolvedValue(failedImport({ samples: ['a', 'b', 'c'], failed_samples: ['a', 'b'], relaunched_as_task_id: 43 }));
+        renderDetail();
+        await screen.findByText('IMPORT task [42]');
+
+        expect(relaunchButton()).not.toBeInTheDocument();
+        expect(screen.getByText(/This import was relaunched without its 2 failed sample\(s\) as/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'task #43' })).toHaveAttribute('href', '/projects/77/tasks/43/general');
+    });
+
+    it('TC-S13f: shows the server message when the import was relaunched meanwhile (409), and re-reads the task', async () => {
+        const user = userEvent.setup();
+        answerConfirmDialogs(true);
+        mockedGetOneTask
+            .mockResolvedValueOnce(failedImport({ samples: ['a', 'b'], failed_samples: ['a'] }))
+            .mockResolvedValue(failedImport({ samples: ['a', 'b'], failed_samples: ['a'], relaunched_as_task_id: 43 }));
+        mockedRelaunch.mockRejectedValueOnce(new Error('This import task was already relaunched as task 43'));
+        renderDetail();
+        await screen.findByText('IMPORT task [42]');
+
+        await user.click(relaunchButton()!);
+
+        expect(await screen.findByText('This import task was already relaunched as task 43')).toBeInTheDocument();
+        expect(await screen.findByRole('link', { name: 'task #43' })).toBeInTheDocument();
+        expect(relaunchButton()).not.toBeInTheDocument();
     });
 });

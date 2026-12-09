@@ -90,6 +90,25 @@ export interface ProjectStatsSamples {
     nb_suspicious_pressures: number;
     /** A UVP5HD project whose data were not declared filtered before import. */
     unfiltered_uvp5hd: boolean;
+    /** One entry per configured acquisition frequency, the earliest sampled first, the unknown one last. */
+    acquisition_frequencies: ProjectStatsAcquisitionFrequency[];
+    /** When the project has data; missing from an older backend. */
+    sampling_dates?: ProjectStatsSamplingDates;
+}
+
+/** The sampling date of each sample, by sample type, earliest first (ISO, UTC); unreadable dates are left out. */
+export interface ProjectStatsSamplingDates {
+    depth: string[];
+    time: string[];
+}
+
+/** The samples acquired at one configured frequency, and when. */
+export interface ProjectStatsAcquisitionFrequency {
+    /** Hz, as configured on the instrument; null for the samples whose files give none. */
+    frequency_hz: number | null;
+    nb_samples: number;
+    first_sampling_utc_date_time: string | null;
+    last_sampling_utc_date_time: string | null;
 }
 
 export interface ClassificationShares {

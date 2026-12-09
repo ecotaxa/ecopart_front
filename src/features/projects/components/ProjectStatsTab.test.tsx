@@ -74,6 +74,14 @@ describe('ProjectStatsTab', () => {
         expect(screen.getByText('Maximum sample pressure')).toBeInTheDocument();
         expect(screen.getByText('Pressure slice [db]')).toBeInTheDocument();
 
+        // Acquisition frequency: one row per configured frequency with its period and its samples, the unknown one last
+        expect(screen.getByText('Acquisition frequency')).toBeInTheDocument();
+        for (const [frequency, period, count] of [['1 Hz', 'May 1997 - February 2009', '40'], ['0.1 Hz', 'March 2009 - June 2010', '14'], ['Unknown', 'Sampling dates unknown', '2']]) {
+            const row = screen.getByText(frequency).closest('.MuiStack-root') as HTMLElement;
+            expect(within(row).getByText(period)).toBeInTheDocument();
+            expect(within(row).getByText(count)).toBeInTheDocument();
+        }
+
         // EcoTaxa: the categories, the object and sample shares, the two warnings
         expect(screen.getByText('Acartiidae')).toBeInTheDocument();
         expect(screen.getByText('Copepoda')).toBeInTheDocument();
@@ -135,6 +143,42 @@ describe('ProjectStatsTab', () => {
         await user.click(await within(map).findByRole('button', { name: 'tara_002' }));
         expect(within(map).getByText('CTD position more than 5 km away')).toBeInTheDocument();
         expect(within(map).queryByRole('link', { name: 'Open sample' })).not.toBeInTheDocument();
+    }, 15000);
+
+    // TC-S12: when the project has data, from its first to its last sample
+    it('TC-S12: draws the sampling dates from the first to the last sample, a block per period with data', async () => {
+        answerStats(makeProjectStatsFixture());
+        renderTab();
+
+        const timeline = await screen.findByRole('region', { name: 'Data over time' });
+        expect(within(timeline).getByText(/from the first sample \(1997-05-02\) to the last \(2010-06-15\)/)).toBeInTheDocument();
+        expect(within(timeline).getByRole('img', { name: 'Sampling dates by sample type' })).toBeInTheDocument();
+        // A depth row only: the project has no time sample
+        expect(within(timeline).getByTestId('sampling-row-depth')).toBeInTheDocument();
+        expect(within(timeline).queryByTestId('sampling-row-time')).not.toBeInTheDocument();
+        // The 1997 cruise, the 2009 one and the last sample, apart at the chart resolution
+        expect(within(timeline).getByText('Depth: 3 samples, 1997-05-02 to 1997-05-04')).toBeInTheDocument();
+        expect(within(timeline).getByText('Depth: 2 samples, 2009-02-27 to 2009-03-01')).toBeInTheDocument();
+        expect(within(timeline).getByText('Depth: 1 sample, 2010-06-15')).toBeInTheDocument();
+        for (const year of ['2000', '2005', '2010']) expect(within(timeline).getByText(year)).toBeInTheDocument();
+    }, 15000);
+
+    it('TC-S12b: gives the time samples their own row, and no timeline without the dates of an older backend', async () => {
+        const fixture = makeProjectStatsFixture();
+        answerStats({ ...fixture, samples: { ...fixture.samples, sampling_dates: { depth: [], time: ['2024-06-12T10:20:00.000Z'] } } });
+        const { unmount } = renderTab();
+
+        const timeline = await screen.findByRole('region', { name: 'Data over time' });
+        expect(within(timeline).getByTestId('sampling-row-time')).toBeInTheDocument();
+        expect(within(timeline).queryByTestId('sampling-row-depth')).not.toBeInTheDocument();
+        expect(within(timeline).getByText('Time: 1 sample, 2024-06-12')).toBeInTheDocument();
+        expect(within(timeline).getByText(/Every sample was taken on 2024-06-12/)).toBeInTheDocument();
+        unmount();
+
+        answerStats({ ...fixture, samples: { ...fixture.samples, sampling_dates: undefined } });
+        renderTab();
+        expect(await screen.findByRole('region', { name: 'Samples distribution' })).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Data over time' })).not.toBeInTheDocument();
     }, 15000);
 
     // TC-S2: a project without sample keeps the call-to-action cards

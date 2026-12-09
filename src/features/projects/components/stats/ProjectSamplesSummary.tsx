@@ -7,9 +7,9 @@ import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 
 import { chartColorAt } from "@/shared/utils/chartColors";
-import type { ProjectStatsSamples } from "../../api/projectStats.api";
+import type { ProjectStatsAcquisitionFrequency, ProjectStatsSamples } from "../../api/projectStats.api";
 import StatWarning, { StatWarnings } from "./StatWarning";
-import { formatDepth, formatSize, formatUtcMonth, pluralize } from "./statsFormat";
+import { formatDepth, formatFrequency, formatSize, formatUtcMonth, pluralize } from "./statsFormat";
 
 const NONE = "—";
 
@@ -38,6 +38,13 @@ function RangeRow({ icon, title, hint, value }: { icon: ReactNode; title: string
     );
 }
 
+// The sampling period of the samples at one frequency: one month, or from the first to the last.
+function frequencyPeriod({ first_sampling_utc_date_time: first, last_sampling_utc_date_time: last }: ProjectStatsAcquisitionFrequency): string {
+    if (!first || !last) return "Sampling dates unknown";
+    const [from, to] = [formatUtcMonth(first), formatUtcMonth(last)];
+    return from === to ? from : `${from} - ${to}`;
+}
+
 function Title({ children }: { children: ReactNode }) {
     return <Typography variant="subtitle1" component="h3" color="text.secondary" sx={{ mb: 2 }}>{children}</Typography>;
 }
@@ -48,6 +55,8 @@ function Title({ children }: { children: ReactNode }) {
  */
 export default function ProjectSamplesSummary({ samples, projectId }: { samples: ProjectStatsSamples; projectId: number }) {
     const { sample_types, pressure_range, size_range, time_range, max_pressure_histogram } = samples;
+    // An older backend does not send it yet.
+    const acquisition_frequencies = samples.acquisition_frequencies ?? [];
     const dataTab = `/projects/${projectId}/data`;
     const warnings = [
         samples.nb_instrument_parameter_mismatches > 0 && (
@@ -109,6 +118,26 @@ export default function ProjectSamplesSummary({ samples, projectId }: { samples:
                     <TypeRow title="Time" hint="Number of individual time samples" value={sample_types.time} />
                     <TypeRow title="Total" hint="Total number of samples" value={sample_types.total} />
                 </Stack>
+                <Box sx={{ mt: 4 }}>
+                    <Typography variant="subtitle1" component="h3" color="text.secondary">Acquisition frequency</Typography>
+                    <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+                        As configured on the instrument: a maximum on a UVP5, the frequency within a burst on a UVP6.
+                    </Typography>
+                    {acquisition_frequencies.length === 0 ? (
+                        <Typography variant="body2" color="text.secondary">{NONE}</Typography>
+                    ) : (
+                        <Stack spacing={2.5}>
+                            {acquisition_frequencies.map((group) => (
+                                <TypeRow
+                                    key={group.frequency_hz ?? "unknown"}
+                                    title={group.frequency_hz === null ? "Unknown" : formatFrequency(group.frequency_hz)}
+                                    hint={frequencyPeriod(group)}
+                                    value={group.nb_samples}
+                                />
+                            ))}
+                        </Stack>
+                    )}
+                </Box>
             </Grid>
             <Grid size={{ xs: 12, md: 4 }}>
                 <Title>Maximum sample pressure</Title>

@@ -1,7 +1,7 @@
 import React from "react";
 import {
     Box, Typography, Button, Switch, FormControlLabel,
-    TextField, Divider, Snackbar, Alert, InputAdornment, Tooltip,
+    TextField, Divider, Snackbar, Alert, InputAdornment, Tooltip, CircularProgress,
 } from "@mui/material";
 import FolderOpenIcon from "@mui/icons-material/FolderOpen";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
@@ -14,7 +14,7 @@ import { ecotaxaColors } from "@/theme";
 import SectionCard from "@/shared/components/SectionCard";
 import InfoTooltip from "@/shared/components/InfoTooltip";
 
-import { useProjectImportTab } from "../hooks/useProjectImportTab";
+import { useProjectImportTab, isImportableRawSample } from "../hooks/useProjectImportTab";
 import type { ImportableRawSample, ImportableCtdSample } from "../api/projects.api";
 import { QcReviewDialog } from "./QcReviewDialog";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
@@ -49,9 +49,9 @@ const sampleImportInfoContent = (
         </Typography>
         <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
             <li>
-                In the import QC preview, confirm with <strong>"Import &amp; validate"</strong> to mark
-                the reviewed samples as visually QC-validated right away, or <strong>"Import &amp; pending"</strong>
-                {" "}to leave them pending.
+                In the import QC preview, the samples whose graphs you went through can be imported as
+                visually QC-validated right away; the others stay pending, and <strong>"Import &amp; pending"</strong>
+                {" "}leaves them all pending. A pending sample is reviewed later in its Quality checks tab.
             </li>
             <li>
                 <strong>"Enable automatic backup of the raw project at every import":</strong> also run a
@@ -124,14 +124,17 @@ const ecoTaxaImportInfoContent = (
 export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId }) => {
     const {
         rootFolderPath,
-        rawSamples, loadingRaw, rawError, retryRawSamples, selectedRawSamples, setSelectedRawSamples, rawSelectionCount,
+        rawSamples, loadingRaw, rawError, retryRawSamples, selectedRawSamples, setSelectedRawSamples, rawSelectionCount, rawSamplesBeingChecked,
         ecoTaxaSamples, loadingEcoTaxa, ecoTaxaError, retryEcoTaxaSamples, selectedEcoTaxaSamples, setSelectedEcoTaxaSamples, ecoTaxaSelectionCount,
         ctdSamples, loadingCtd, ctdError, retryCtdSamples, selectedCtdSamples, setSelectedCtdSamples, ctdSelectionCount,
         enableAutoBackup, setEnableAutoBackup,
         skipAlreadyImported, setSkipAlreadyImported,
         isImporting,
         isQcModalOpen, setIsQcModalOpen,
-        qcSampleNames, qcPreviews, qcNotImportable, loadingQcPreview, qcPreviewError, removeQcSample,
+        qcSampleNames, qcSamples, qcPage, qcPageCount, qcPageNames, setQcPage,
+        qcPageSize, setQcPageSize, setQcVisibleNames,
+        qcReviewedNames, markQcSamplesReviewed, retryQcSample, removeQcSample,
+        qcKeptPendingNames, keepQcSamplePending,
         handlePreImportRawSamples, confirmAndExecuteRawImport, handleImportEcoTaxaSamples, handleImportCtdSamples,
         snackbar, closeSnackbar, hasEcoTaxaProject
     } = useProjectImportTab(projectId);
@@ -152,6 +155,13 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
             width: 60,
             renderCell: (params: GridRenderCellParams<ImportableRawSample>) => {
                 if (params.row.qc_lvl1 === undefined) return null;
+                if (params.row.qc_lvl1 === null) {
+                    return (
+                        <Tooltip title="Checking this sample… It can be selected once checked.">
+                            <CircularProgress size={16} aria-label="Checking sample" />
+                        </Tooltip>
+                    );
+                }
                 return params.row.qc_lvl1 ? (
                     <Tooltip title="Data valid">
                         <CheckCircleIcon color="success" fontSize="small" />
@@ -169,42 +179,25 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
         { field: "first_image", headerName: "First image frame", flex: 1, minWidth: 100, valueGetter: (_value, row) => row.first_image ?? "—" },
         { field: "last_image", headerName: "Last image frame", flex: 1, minWidth: 100, valueGetter: (_value, row) => row.last_image ?? "—" },
         {
-            field: "images_count",
+            // The vignettes the back counted in the sample archive, not a number of acquired images.
+            field: "vignette_number",
             headerName: "Images",
             flex: 0.8,
             minWidth: 100,
+            align: "center",
+            headerAlign: "center",
             renderCell: (params: GridRenderCellParams<ImportableRawSample>) => {
-                const first = params.row.first_image;
-                const last = params.row.last_image;
-
-                // Both values present and numeric -> compute count
-                if (typeof first === 'number' && typeof last === 'number') {
-                    const count = Math.max(0, last - first + 1);
-                    if (count === 0) {
-                        return (
-                            <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <Tooltip title="No images">
-                                    <ErrorIcon color="error" fontSize="small" />
-                                </Tooltip>
-                            </Box>
-                        );
-                    }
-
+                const count = params.row.vignette_number;
+                if (count === null) {
                     return (
                         <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Typography sx={{ textAlign: 'center', width: '100%' }}>{count}</Typography>
+                            <Tooltip title="Counting the images of this sample…">
+                                <CircularProgress size={16} aria-label="Counting images" />
+                            </Tooltip>
                         </Box>
                     );
                 }
-
-                // If either is missing treat as no images
-                return (
-                    <Box sx={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Tooltip title="No images">
-                            <ErrorIcon color="error" fontSize="small" />
-                        </Tooltip>
-                    </Box>
-                );
+                return count ?? "—";
             },
         },
         { field: "comment", headerName: "Comment", flex: 2, minWidth: 150, valueGetter: (_value, row) => row.comment ?? "—" },
@@ -332,15 +325,19 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                                 <InfoTooltip title={sampleImportInfoContent} />
                             </Typography>
                         </Box>
-                        <Button
-                            variant="outlined"
-                            color="inherit"
-                            disabled={rawSamples.length === 0 || isImporting}
-                            onClick={() => handlePreImportRawSamples(true)}
-                            sx={{ borderColor: 'divider', color: 'text.secondary' }}
-                        >
-                            IMPORT ALL
-                        </Button>
+                        <Tooltip title={rawSamplesBeingChecked ? "The samples are still being checked: IMPORT ALL is available once they all are." : ""}>
+                            <span>
+                                <Button
+                                    variant="outlined"
+                                    color="inherit"
+                                    disabled={rawSamples.length === 0 || isImporting || rawSamplesBeingChecked}
+                                    onClick={() => handlePreImportRawSamples(true)}
+                                    sx={{ borderColor: 'divider', color: 'text.secondary' }}
+                                >
+                                    IMPORT ALL
+                                </Button>
+                            </span>
+                        </Tooltip>
                     </Box>
 
                     {/* Empty state: loading, failed listing, or "0 samples found." */}
@@ -356,7 +353,7 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                                 checkboxSelection
                                 disableRowSelectionExcludeModel
                                 disableRowSelectionOnClick
-                                isRowSelectable={(params) => params.row.qc_lvl1 !== false}
+                                isRowSelectable={(params) => isImportableRawSample(params.row)}
                                 loading={loadingRaw}
                                 rowSelectionModel={selectedRawSamples}
                                 onRowSelectionModelChange={(newSelection) => setSelectedRawSamples(newSelection)}
@@ -497,14 +494,22 @@ export const ProjectImportTab: React.FC<ProjectImportTabProps> = ({ projectId })
                 open={isQcModalOpen}
                 onClose={() => setIsQcModalOpen(false)}
                 sampleNames={qcSampleNames}
-                previews={qcPreviews}
-                notImportable={qcNotImportable}
-                loading={loadingQcPreview}
-                error={qcPreviewError}
+                samples={qcSamples}
+                page={qcPage}
+                pageCount={qcPageCount}
+                pageNames={qcPageNames}
+                onPageChange={setQcPage}
+                pageSize={qcPageSize}
+                onPageSizeChange={setQcPageSize}
+                reviewedNames={qcReviewedNames}
+                onSamplesReviewed={markQcSamplesReviewed}
+                onVisibleSamplesChange={setQcVisibleNames}
                 isImporting={isImporting}
                 onRemoveSample={removeQcSample}
-                onImportValidated={() => confirmAndExecuteRawImport(true)}
-                onImportPending={() => confirmAndExecuteRawImport(false)}
+                onRetrySample={retryQcSample}
+                keptPendingNames={qcKeptPendingNames}
+                onKeepSamplePending={keepQcSamplePending}
+                onImport={confirmAndExecuteRawImport}
             />
 
             <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={closeSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>

@@ -14,7 +14,7 @@ const positionOf = (latitude: number | null, longitude: number | null): { latitu
 /**
  * Map of the project's samples: a pin on the position of each sample's metadata,
  * a cross on the position read from its CTD file; both orange when they are too
- * far apart. The popup of both links to the sample page when the user may open it
+ * far apart, and the position used orange when it is on land. The popup of both links to the sample page when the user may open it
  * (`canOpenSamples`). Warns about samples without CTD file, mismatching positions
  * and positions on land.
  */
@@ -51,7 +51,7 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                         ...(ctdUsed ? [] : onLand),
                     ],
                     links,
-                    color: mismatch ? mismatchColor : sampleColor,
+                    color: mismatch || (sample.on_land && !ctdUsed) ? mismatchColor : sampleColor,
                     shape: "pin",
                 });
             }
@@ -66,7 +66,7 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                         ...(ctdUsed ? onLand : []),
                     ],
                     links,
-                    color: mismatch ? mismatchColor : ctdColor,
+                    color: mismatch || (sample.on_land && ctdUsed) ? mismatchColor : ctdColor,
                     shape: "cross",
                 });
             }
@@ -132,7 +132,7 @@ function MapLegend({ sampleColor, ctdColor, mismatchColor }: { sampleColor: stri
             <LegendItem label="CTD GPS points">
                 <Typography component="span" sx={{ color: ctdColor, fontWeight: 700, lineHeight: 1, fontSize: 14 }} aria-hidden="true">✕</Typography>
             </LegendItem>
-            <LegendItem label="Mismatching positions">
+            <LegendItem label="Mismatching positions or on land">
                 <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: mismatchColor }} />
             </LegendItem>
         </Stack>
