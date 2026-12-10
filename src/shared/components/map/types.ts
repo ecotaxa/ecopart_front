@@ -48,13 +48,6 @@ export interface MapPoint {
     details?: string[];
     /** Links under the popup lines (the pages of the point's sample, project…). */
     links?: PopupLink[];
-    /**
-     * Shown on hover after the label, and part of the marker's accessible name: what a point
-     * without popup (`onClick`) is about, e.g. why it is flagged. Not shown on canvas-painted markers.
-     */
-    hint?: string;
-    /** When set, a click on the marker calls it instead of opening the popup (e.g. to go straight to a flagged sample). */
-    onClick?: () => void;
     /** Fill (any CSS color). */
     color: string;
     shape?: MarkerShape;

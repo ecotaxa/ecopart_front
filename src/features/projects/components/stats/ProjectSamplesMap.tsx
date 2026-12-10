@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
 import { Box, Stack, Typography, useTheme } from "@mui/material";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 
@@ -15,10 +14,9 @@ const positionOf = (latitude: number | null, longitude: number | null): { latitu
 /**
  * Map of the project's samples: a pin on the position of each sample's metadata,
  * a cross on the position read from its CTD file; both orange when they are too
- * far apart, and the position used orange when it is on land. When the user may open
- * the samples (`canOpenSamples`), a click on an orange point goes straight to the
- * sample page, and the popup of the others links to it. Warns about samples without
- * CTD file, mismatching positions and positions on land.
+ * far apart, and the position used orange when it is on land. The popup of both links to the sample page when the user may open it
+ * (`canOpenSamples`). Warns about samples without CTD file, mismatching positions
+ * and positions on land.
  */
 export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
     map: ProjectStatsMap;
@@ -26,7 +24,6 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
     canOpenSamples: boolean;
 }) {
     const theme = useTheme();
-    const navigate = useNavigate();
     const sampleColor = theme.palette.primary.main;
     const ctdColor = theme.palette.text.primary;
     const mismatchColor = theme.palette.warning.main;
@@ -40,45 +37,42 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
             // The backend falls back on the sample position when the CTD one is unknown.
             const ctdUsed = sample.use_ctd_coordinates && ctd !== null;
             const onLand = sample.on_land ? ["Position on land"] : [];
-            const samplePath = `/projects/${projectId}/samples/${sample.sample_id}`;
-            const links = canOpenSamples ? [{ label: "Open sample", to: samplePath }] : undefined;
-            // A flagged (orange) point opens its sample page straight away, to fix it: without
-            // popup, its warnings show on hover and in its accessible name instead.
-            const openSample = (warnings: string[]) =>
-                canOpenSamples && warnings.length > 0
-                    ? { onClick: () => navigate(samplePath), hint: `${warnings.join(", ")}. Click to open the sample` }
-                    : {};
-            const sampleWarnings = [...(mismatch ? ["CTD position more than 5 km away"] : []), ...(ctdUsed ? [] : onLand)];
-            const ctdWarnings = [...(mismatch ? ["Sample position more than 5 km away"] : []), ...(ctdUsed ? onLand : [])];
-            const sampleFlagged = sampleWarnings.length > 0;
-            const ctdFlagged = ctdWarnings.length > 0;
+            const links = canOpenSamples
+                ? [{ label: "Open sample", to: `/projects/${projectId}/samples/${sample.sample_id}` }]
+                : undefined;
             if (position) {
                 result.push({
-                    ...openSample(sampleWarnings),
                     id: `sample-${sample.sample_id}`,
                     ...position,
                     label: sample.sample_name,
-                    details: ["Sample position" + (sample.use_ctd_coordinates ? "" : " (used)"), ...sampleWarnings],
+                    details: [
+                        "Sample position" + (sample.use_ctd_coordinates ? "" : " (used)"),
+                        ...(mismatch ? ["CTD position more than 5 km away"] : []),
+                        ...(ctdUsed ? [] : onLand),
+                    ],
                     links,
-                    color: sampleFlagged ? mismatchColor : sampleColor,
+                    color: mismatch || (sample.on_land && !ctdUsed) ? mismatchColor : sampleColor,
                     shape: "pin",
                 });
             }
             if (ctd) {
                 result.push({
-                    ...openSample(ctdWarnings),
                     id: `ctd-${sample.sample_id}`,
                     ...ctd,
                     label: `${sample.sample_name} (CTD)`,
-                    details: ["CTD position" + (sample.use_ctd_coordinates ? " (used)" : ""), ...ctdWarnings],
+                    details: [
+                        "CTD position" + (sample.use_ctd_coordinates ? " (used)" : ""),
+                        ...(mismatch ? ["Sample position more than 5 km away"] : []),
+                        ...(ctdUsed ? onLand : []),
+                    ],
                     links,
-                    color: ctdFlagged ? mismatchColor : ctdColor,
+                    color: mismatch || (sample.on_land && ctdUsed) ? mismatchColor : ctdColor,
                     shape: "cross",
                 });
             }
         }
         return result;
-    }, [map.samples, sampleColor, ctdColor, mismatchColor, canOpenSamples, projectId, navigate]);
+    }, [map.samples, sampleColor, ctdColor, mismatchColor, canOpenSamples, projectId]);
 
     return (
         <StatsSection
@@ -114,7 +108,7 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                 height={360}
                 maxHeight={560}
                 emptyMessage="No sample position to show"
-                legend={<MapLegend sampleColor={sampleColor} ctdColor={ctdColor} mismatchColor={mismatchColor} clickable={canOpenSamples} />}
+                legend={<MapLegend sampleColor={sampleColor} ctdColor={ctdColor} mismatchColor={mismatchColor} />}
             />
         </StatsSection>
     );
@@ -129,9 +123,7 @@ function LegendItem({ children, label }: { children: React.ReactNode; label: str
     );
 }
 
-function MapLegend({ sampleColor, ctdColor, mismatchColor, clickable }: {
-    sampleColor: string; ctdColor: string; mismatchColor: string; clickable: boolean;
-}) {
+function MapLegend({ sampleColor, ctdColor, mismatchColor }: { sampleColor: string; ctdColor: string; mismatchColor: string }) {
     return (
         <Stack direction="row" sx={{ flexWrap: "wrap", columnGap: 2.5, rowGap: 0.5, mt: 1 }} aria-label="Map legend">
             <LegendItem label="Sample GPS points">
@@ -140,7 +132,7 @@ function MapLegend({ sampleColor, ctdColor, mismatchColor, clickable }: {
             <LegendItem label="CTD GPS points">
                 <Typography component="span" sx={{ color: ctdColor, fontWeight: 700, lineHeight: 1, fontSize: 14 }} aria-hidden="true">✕</Typography>
             </LegendItem>
-            <LegendItem label={`Mismatching positions or on land${clickable ? " (click to open the sample)" : ""}`}>
+            <LegendItem label="Mismatching positions or on land">
                 <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: mismatchColor }} />
             </LegendItem>
         </Stack>
