@@ -66,6 +66,22 @@ describe('PolarMap', () => {
         expect(projectLink).toHaveAttribute('target', '_blank');
     });
 
+    it('opens a point with Enter or Space, without scrolling the page on Space', () => {
+        const { unmount } = render(<PolarMap points={[point('med', 43.7, 7.3)]} />);
+        const marker = screen.getByRole('button', { name: 'Sample med' });
+
+        // fireEvent returns false when the default action (here, scrolling) was prevented.
+        expect(fireEvent.keyDown(marker, { key: ' ' })).toBe(false);
+        expect(screen.getByText('Project of med')).toBeInTheDocument();
+        // Other keys keep their default action.
+        expect(fireEvent.keyDown(marker, { key: 'Tab' })).toBe(true);
+        unmount();
+
+        render(<PolarMap points={[point('med', 43.7, 7.3)]} />);
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Sample med' }), { key: 'Enter' });
+        expect(screen.getByText('Project of med')).toBeInTheDocument();
+    });
+
     it('draws a light blue sea by default, a grey-blue one with the quiet basemap', () => {
         const { container, unmount } = render(<PolarMap points={[point('med', 43.7, 7.3)]} />);
         expect(container.querySelector('defs path')).toHaveAttribute('fill', '#d8f0f9');

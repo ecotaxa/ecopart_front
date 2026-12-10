@@ -783,7 +783,10 @@ export default function PolarMap({
                                 onPointerDown={(event) => { if (!drawing) event.stopPropagation(); }}
                                 onClick={() => !drawing && setOpenPointId(key)}
                                 onKeyDown={(event) => {
-                                    if (event.key === "Enter" || event.key === " ") setOpenPointId(key);
+                                    if (event.key !== "Enter" && event.key !== " ") return;
+                                    // Space would also scroll the page.
+                                    event.preventDefault();
+                                    setOpenPointId(key);
                                 }}
                             >
                                 <title>{point.label}</title>
