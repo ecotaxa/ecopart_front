@@ -132,7 +132,7 @@ function QcGraphsSection({ projectId, sample }: { projectId: number; sample: Sam
                     {error instanceof Error ? error.message : "The QC graphs could not be computed."}
                 </Alert>
             ) : (
-                <QcSampleGraphs sample={graphs} />
+                <QcSampleGraphs sample={graphs} emphasizeProfileTitles />
             )}
         </Box>
     );

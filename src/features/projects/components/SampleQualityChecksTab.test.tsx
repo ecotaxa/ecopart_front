@@ -22,7 +22,9 @@ vi.mock("@/shared/components/map", () => ({
 
 // The graphs themselves are covered by QcSampleCard.test.tsx.
 vi.mock("./QcSampleCard", () => ({
-    QcSampleGraphs: ({ sample }: { sample: SampleQcGraphs }) => <div>graphs of {sample.sample_name}</div>,
+    QcSampleGraphs: ({ sample, emphasizeProfileTitles }: { sample: SampleQcGraphs; emphasizeProfileTitles?: boolean }) => (
+        <div data-emphasized-titles={String(Boolean(emphasizeProfileTitles))}>graphs of {sample.sample_name}</div>
+    ),
 }));
 
 vi.mock("../api/projects.api", async (importOriginal) => ({
@@ -87,7 +89,8 @@ describe("SampleQualityChecksTab", () => {
         expect(screen.getByLabelText("Email")).toHaveValue("coustenoble.julie@imev-mer.fr");
         expect(screen.queryByRole("button", { name: /validate qc/i })).not.toBeInTheDocument();
 
-        expect(await screen.findByText("graphs of tara_093_00_a")).toBeInTheDocument();
+        // The graph titles are emphasized in this tab (not in the pre-import review).
+        expect(await screen.findByText("graphs of tara_093_00_a")).toHaveAttribute("data-emphasized-titles", "true");
         expect(getSampleQcGraphs).toHaveBeenCalledWith(555, 9);
 
         expect(screen.getByLabelText("Station ID")).toHaveValue("tara_093_00_a");

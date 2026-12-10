@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { SampleQcGraphs, QcBinnedDepthProfile, QcAxisScale } from '../api/projects.api';
-import { QcSampleCard } from './QcSampleCard';
+import { QcSampleCard, QcSampleGraphs } from './QcSampleCard';
 
 const binned = (
     scale: QcAxisScale,
@@ -247,6 +247,20 @@ describe('components/QcSampleCard', () => {
 
         expect(screen.getAllByText('depth (m)')).toHaveLength(2);
         expect(screen.getAllByText('depth (m), 1 m bins')).toHaveLength(1);
+    });
+
+    it('TC-AB25: emphasizeProfileTitles bolds the imaged volume, black and particle titles only; the review card keeps them plain', () => {
+        const sample = makeSample({ black_profile: binned('linear', [{ label: '1 px', unit: 'count', values: [1, 2] }]) });
+        const profileTitles = [/Vertical profile of imaged volume/i, /Vertical profile of black/i, /particle \(LPM\)/i];
+
+        const { unmount } = render(<QcSampleGraphs sample={sample} emphasizeProfileTitles />);
+        for (const title of profileTitles) expect(screen.getByText(title)).toHaveStyle({ fontWeight: 700 });
+        expect(screen.getByText(/pressure of each image/i)).not.toHaveStyle({ fontWeight: 700 });
+        unmount();
+
+        // The pre-import review card does not ask for it.
+        render(<QcSampleCard sample={sample} onRemove={() => {}} />);
+        for (const title of profileTitles) expect(screen.getByText(title)).not.toHaveStyle({ fontWeight: 700 });
     });
 
     describe('Accessibility Tests', () => {

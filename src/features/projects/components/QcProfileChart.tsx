@@ -39,6 +39,8 @@ interface QcProfileChartProps {
      * as a line — one value per depth bin — while the per-image pressure profile stays as points.
      */
     variant?: "points" | "line";
+    /** Shows the title bold in the main text colour instead of as a grey caption. */
+    emphasizeTitle?: boolean;
 }
 
 /** A series once mapped to chart coordinates — what both the markers and the polyline consume. */
@@ -86,7 +88,7 @@ const ProfilePolylines: React.FC<{ series: PlottedSeries[] }> = ({ series }) => 
  */
 export const QcProfileChart: React.FC<QcProfileChartProps> = ({
     title, series, xLabel, yLabel = "depth (m)", xScale = "linear", height = 420, showLegend = false,
-    reserveLegendSlot = true, variant = "points",
+    reserveLegendSlot = true, variant = "points", emphasizeTitle = false,
 }) => {
     const metrics = useQcChartMetrics();
 
@@ -122,9 +124,12 @@ export const QcProfileChart: React.FC<QcProfileChartProps> = ({
         <Box>
             <Typography
                 variant="caption"
-                color="text.secondary"
+                color={emphasizeTitle ? "text.primary" : "text.secondary"}
                 title={title}
-                sx={{
+                sx={(theme) => ({
+                    // Only the weight changes, not the caption size: the longest titles (black,
+                    // particle) need all of their two lines in a third-width graph on a laptop screen.
+                    ...(emphasizeTitle && { fontWeight: theme.typography.fontWeightBold }),
                     // Clamped to two lines inside a fixed slot: one- and two-line titles then push
                     // what follows down by exactly the same amount.
                     height: metrics.titleSlot,
@@ -132,7 +137,7 @@ export const QcProfileChart: React.FC<QcProfileChartProps> = ({
                     WebkitBoxOrient: "vertical",
                     WebkitLineClamp: 2,
                     overflow: "hidden",
-                }}
+                })}
             >
                 {title}
             </Typography>

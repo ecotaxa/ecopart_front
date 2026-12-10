@@ -155,6 +155,19 @@ describe('components/QcProfileChart', () => {
         expect(container.querySelector('.MuiChartsLegend-root')).toBeNull();
     });
 
+    it('TC-AB24: emphasizeTitle shows the title in bold, at the caption size; the default title is not bold', () => {
+        const { rerender } = render(<QcProfileChart title="Volume" series={[]} xLabel="value" />);
+        const regular = screen.getByText('Volume');
+        expect(regular).not.toHaveStyle({ fontWeight: 700 });
+        const captionSize = getComputedStyle(regular).fontSize;
+
+        rerender(<QcProfileChart title="Volume" series={[]} xLabel="value" emphasizeTitle />);
+        const emphasized = screen.getByText('Volume');
+        expect(emphasized).toHaveStyle({ fontWeight: 700 });
+        // Same size as the plain caption, so the longest titles still fit their two lines.
+        expect(getComputedStyle(emphasized).fontSize).toBe(captionSize);
+    });
+
     describe('Accessibility Tests', () => {
         it('TC-AB12: exposes a readable text label and announces the empty state as text', () => {
             // A ScatterChart is an opaque <svg> for a screen reader: the title caption is the only
