@@ -46,7 +46,11 @@ const binnedYLabel = (profile: QcBinnedDepthProfile, yLabel: string): string => 
  * The four QC graphs of a sample with its image-selection metadata, without any frame: shared by the
  * pre-import review card and the Quality checks tab of an imported sample.
  */
-export const QcSampleGraphs: React.FC<{ sample: SampleQcGraphs }> = ({ sample }) => {
+export const QcSampleGraphs: React.FC<{
+    sample: SampleQcGraphs;
+    /** Shows the titles of the imaged volume, black and particle graphs in bold (sample Quality checks tab). */
+    emphasizeProfileTitles?: boolean;
+}> = ({ sample, emphasizeProfileTitles = false }) => {
     const { image_filtering: filtering, image_depth_profile: depthProfile } = sample;
     const chartMetrics = useQcChartMetrics();
 
@@ -194,6 +198,7 @@ export const QcSampleGraphs: React.FC<{ sample: SampleQcGraphs }> = ({ sample })
                             xScale={c.xScale}
                             height={CHART_HEIGHT}
                             showLegend={c.showLegend}
+                            emphasizeTitle={emphasizeProfileTitles}
                             // Binned profiles carry one value per depth bin, so they read as a
                             // continuous curve (requested by the backend team for these three).
                             variant="line"
