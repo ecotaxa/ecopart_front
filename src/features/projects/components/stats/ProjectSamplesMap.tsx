@@ -42,22 +42,23 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
             const onLand = sample.on_land ? ["Position on land"] : [];
             const samplePath = `/projects/${projectId}/samples/${sample.sample_id}`;
             const links = canOpenSamples ? [{ label: "Open sample", to: samplePath }] : undefined;
-            // A flagged (orange) point opens its sample page straight away, to fix it.
-            const openSample = (flagged: boolean) =>
-                canOpenSamples && flagged ? { onClick: () => navigate(samplePath) } : {};
-            const sampleFlagged = mismatch || (sample.on_land && !ctdUsed);
-            const ctdFlagged = mismatch || (sample.on_land && ctdUsed);
+            // A flagged (orange) point opens its sample page straight away, to fix it: without
+            // popup, its warnings show on hover and in its accessible name instead.
+            const openSample = (warnings: string[]) =>
+                canOpenSamples && warnings.length > 0
+                    ? { onClick: () => navigate(samplePath), hint: `${warnings.join(", ")}. Click to open the sample` }
+                    : {};
+            const sampleWarnings = [...(mismatch ? ["CTD position more than 5 km away"] : []), ...(ctdUsed ? [] : onLand)];
+            const ctdWarnings = [...(mismatch ? ["Sample position more than 5 km away"] : []), ...(ctdUsed ? onLand : [])];
+            const sampleFlagged = sampleWarnings.length > 0;
+            const ctdFlagged = ctdWarnings.length > 0;
             if (position) {
                 result.push({
-                    ...openSample(sampleFlagged),
+                    ...openSample(sampleWarnings),
                     id: `sample-${sample.sample_id}`,
                     ...position,
                     label: sample.sample_name,
-                    details: [
-                        "Sample position" + (sample.use_ctd_coordinates ? "" : " (used)"),
-                        ...(mismatch ? ["CTD position more than 5 km away"] : []),
-                        ...(ctdUsed ? [] : onLand),
-                    ],
+                    details: ["Sample position" + (sample.use_ctd_coordinates ? "" : " (used)"), ...sampleWarnings],
                     links,
                     color: sampleFlagged ? mismatchColor : sampleColor,
                     shape: "pin",
@@ -65,15 +66,11 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
             }
             if (ctd) {
                 result.push({
-                    ...openSample(ctdFlagged),
+                    ...openSample(ctdWarnings),
                     id: `ctd-${sample.sample_id}`,
                     ...ctd,
                     label: `${sample.sample_name} (CTD)`,
-                    details: [
-                        "CTD position" + (sample.use_ctd_coordinates ? " (used)" : ""),
-                        ...(mismatch ? ["Sample position more than 5 km away"] : []),
-                        ...(ctdUsed ? onLand : []),
-                    ],
+                    details: ["CTD position" + (sample.use_ctd_coordinates ? " (used)" : ""), ...ctdWarnings],
                     links,
                     color: ctdFlagged ? mismatchColor : ctdColor,
                     shape: "cross",

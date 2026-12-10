@@ -781,21 +781,25 @@ export default function PolarMap({
                     {!painted && markers.map(({ key, point, xy, shape, size }) => {
                         const isPin = shape === "pin";
                         const d = markerPath(shape, size);
+                        const name = point.hint ? `${point.label}: ${point.hint}` : point.label;
                         return (
                             <g
                                 key={key}
                                 transform={`translate(${xy[0]},${xy[1]})`}
                                 role="button"
                                 tabIndex={0}
-                                aria-label={point.label}
+                                aria-label={name}
                                 style={{ cursor: "pointer", outline: "none" }}
                                 onPointerDown={(event) => { if (!drawing) event.stopPropagation(); }}
                                 onClick={() => !drawing && activateMarker({ key, point })}
                                 onKeyDown={(event) => {
-                                    if (event.key === "Enter" || event.key === " ") activateMarker({ key, point });
+                                    if (event.key !== "Enter" && event.key !== " ") return;
+                                    // Space would also scroll the page.
+                                    event.preventDefault();
+                                    activateMarker({ key, point });
                                 }}
                             >
-                                <title>{point.label}</title>
+                                <title>{name}</title>
                                 {markerStyle === "fine" && !isPin ? (
                                     <>
                                         {point.ring && outline && (

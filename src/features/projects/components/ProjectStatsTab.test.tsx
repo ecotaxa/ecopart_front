@@ -140,12 +140,12 @@ describe('ProjectStatsTab', () => {
         expect(within(map).getByRole('link', { name: 'Open sample' })).toHaveAttribute('href', '/projects/101/samples/1');
     }, 15000);
 
-    // TC-S11c: a flagged (orange) point goes straight to its sample page
+    // TC-S11c: a flagged (orange) point goes straight to its sample page; its name and hover text say why it is flagged
     it.each([
-        ['tara_003', '/projects/101/samples/3'],          // on land
-        ['tara_002', '/projects/101/samples/2'],          // mismatching positions, sample pin
-        ['tara_002 (CTD)', '/projects/101/samples/2'],    // mismatching positions, CTD cross
-    ])('TC-S11c: a click on the flagged point %s opens its sample page', async (label, path) => {
+        ['tara_003: Position on land. Click to open the sample', '/projects/101/samples/3'],
+        ['tara_002: CTD position more than 5 km away. Click to open the sample', '/projects/101/samples/2'],
+        ['tara_002 (CTD): Sample position more than 5 km away. Click to open the sample', '/projects/101/samples/2'],
+    ])('TC-S11c: a click on the flagged point "%s" opens its sample page', async (label, path) => {
         const user = userEvent.setup();
         answerStats(makeProjectStatsFixture());
         renderWithRouter(
@@ -157,7 +157,9 @@ describe('ProjectStatsTab', () => {
         );
 
         const map = await screen.findByRole('region', { name: 'Samples distribution' });
-        await user.click(await within(map).findByRole('button', { name: label }));
+        const point = await within(map).findByRole('button', { name: label });
+        expect(point.querySelector('title')).toHaveTextContent(label);
+        await user.click(point);
         expect(screen.getByTestId('location')).toHaveTextContent(path);
         expect(within(map).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     }, 15000);
