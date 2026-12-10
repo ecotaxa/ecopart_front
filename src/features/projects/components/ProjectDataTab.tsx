@@ -1,5 +1,5 @@
 import React from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import {
     Box, Typography, Button, Divider, Snackbar, Alert, Stack, Tooltip, LinearProgress, Link, MenuItem, TextField
 } from "@mui/material";
@@ -116,9 +116,11 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
         isActionRunning,
         handleDeleteUvpSamples, handleDeleteEcoTaxaSamples, handleDeleteCtdSamples,
         qcValidation, selectedPendingUvpSamples, handleOpenQcValidation, handleValidateQc,
+        selectedUvpSampleIds,
         buildEcoTaxaSampleUrl,
         snackbar, closeSnackbar
     } = useProjectDataTab(projectId, { withLinkedSamples: canImport });
+    const navigate = useNavigate();
 
     // --- DATAGRID COLUMNS DEFINITIONS ---
 
@@ -256,6 +258,17 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'grey.100', p: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
                     <Typography variant="body2" fontWeight="bold">{uvpSelectionCount} items selected</Typography>
                     <Stack direction="row" spacing={2}>
+                        {/* Their QC graphs and status, in the QC tab: validated, rejected or put back to pending there. */}
+                        <Button
+                            variant="text"
+                            color="primary"
+                            disabled={selectedUvpSampleIds.length === 0}
+                            onClick={() => navigate(`/projects/${projectId}/qc`, { state: { qcSampleIds: selectedUvpSampleIds } })}
+                            startIcon={<FactCheckIcon />}
+                            sx={{ fontWeight: 'bold' }}
+                        >
+                            REVIEW QC{selectedUvpSampleIds.length > 0 ? ` (${selectedUvpSampleIds.length})` : ""}
+                        </Button>
                         {/* QC validation is member-level, like the Validate QC button of a sample. */}
                         {canImport && (
                             <Tooltip title={uvpSelectionCount > 0 && selectedPendingUvpSamples.length === 0 ? "The selected samples are already validated." : ""}>

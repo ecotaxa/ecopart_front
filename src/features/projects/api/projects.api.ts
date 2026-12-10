@@ -892,14 +892,15 @@ export async function getSampleQcGraphs(projectId: number, sampleId: number): Pr
 }
 
 /**
- * Records the visual-QC decision on a sample (who and when are set by the backend).
+ * Records the visual-QC decision on a sample (who and when are set by the backend), or puts it back
+ * to PENDING. REJECTED needs a comment saying why (422 otherwise). Only the last decision is kept.
  * Allowed for admins and project members.
  * Endpoint: PATCH /projects/:project_id/samples/:sample_id/visual-qc
  */
 export async function setSampleVisualQc(
     projectId: number,
     sampleId: number,
-    status: "VALIDATED" | "REJECTED",
+    status: "PENDING" | "VALIDATED" | "REJECTED",
     comment?: string,
 ): Promise<SampleData> {
     return http<SampleData>(`/projects/${projectId}/samples/${sampleId}/visual-qc`, {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { ComponentProps } from 'react';
 
 vi.mock('../api/projects.api', () => ({
@@ -546,5 +546,31 @@ describe('III. DATA TAB (ProjectDataTab)', () => {
             await waitFor(() => screen.getByText('UVP-1'), { timeout: 10000 });
             expect(screen.queryByRole('button', { name: /OPEN IN ECOTAXA/i })).not.toBeInTheDocument();
         });
+
+        it('TC-P30 - REVIEW QC opens the QC tab on the selected UVP samples, for any user who sees the list', async () => {
+            const user = userEvent.setup();
+            const QcTabProbe = () => {
+                const location = useLocation();
+                return <p>QC tab with {JSON.stringify(location.state)}</p>;
+            };
+            render(
+                <MemoryRouter initialEntries={['/projects/77/data']}>
+                    <Routes>
+                        <Route path="/projects/:id/data" element={<ProjectDataTab projectId={77} canImport={false} canManage={false} />} />
+                        <Route path="/projects/:id/qc" element={<QcTabProbe />} />
+                    </Routes>
+                </MemoryRouter>
+            );
+            await waitForGridText('UVP-1');
+
+            const reviewQc = screen.getByRole('button', { name: /^REVIEW QC/ });
+            expect(reviewQc).toBeDisabled();
+            const checkboxes = await screen.findAllByRole('checkbox', { name: /Select row/i });
+            await user.click(checkboxes[0]);
+            await user.click(checkboxes[1]);
+            await user.click(screen.getByRole('button', { name: 'REVIEW QC (2)' }));
+
+            expect(await screen.findByText('QC tab with {"qcSampleIds":[1,2]}')).toBeInTheDocument();
+        }, 15000);
     });
 });
