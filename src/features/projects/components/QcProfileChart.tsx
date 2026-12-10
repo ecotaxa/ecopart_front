@@ -127,12 +127,9 @@ export const QcProfileChart: React.FC<QcProfileChartProps> = ({
                 color={emphasizeTitle ? "text.primary" : "text.secondary"}
                 title={title}
                 sx={(theme) => ({
-                    ...(emphasizeTitle && {
-                        fontSize: theme.typography.pxToRem(13),
-                        fontWeight: theme.typography.fontWeightBold,
-                        // Two lines still fill the title slot exactly, so the charts of a row stay aligned.
-                        lineHeight: `${metrics.titleSlot / 2}px`,
-                    }),
+                    // Only the weight changes, not the caption size: the longest titles (black,
+                    // particle) need all of their two lines in a third-width graph on a laptop screen.
+                    ...(emphasizeTitle && { fontWeight: theme.typography.fontWeightBold }),
                     // Clamped to two lines inside a fixed slot: one- and two-line titles then push
                     // what follows down by exactly the same amount.
                     height: metrics.titleSlot,
