@@ -48,6 +48,8 @@ export interface MapPoint {
     details?: string[];
     /** Links under the popup lines (the pages of the point's sample, project…). */
     links?: PopupLink[];
+    /** When set, a click on the marker calls it instead of opening the popup (e.g. to go straight to a flagged sample). */
+    onClick?: () => void;
     /** Fill (any CSS color). */
     color: string;
     shape?: MarkerShape;

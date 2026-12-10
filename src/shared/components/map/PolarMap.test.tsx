@@ -66,6 +66,16 @@ describe('PolarMap', () => {
         expect(projectLink).toHaveAttribute('target', '_blank');
     });
 
+    it('runs the click action of a point that has one instead of opening its popup', async () => {
+        const user = userEvent.setup();
+        const onClick = vi.fn();
+        render(<PolarMap points={[{ ...point('med', 43.7, 7.3), onClick }]} />);
+
+        await user.click(screen.getByRole('button', { name: 'Sample med' }));
+        expect(onClick).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('Project of med')).not.toBeInTheDocument();
+    });
+
     it('draws a light blue sea by default, a grey-blue one with the quiet basemap', () => {
         const { container, unmount } = render(<PolarMap points={[point('med', 43.7, 7.3)]} />);
         expect(container.querySelector('defs path')).toHaveAttribute('fill', '#d8f0f9');

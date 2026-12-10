@@ -535,6 +535,15 @@ export default function PolarMap({
         return placed;
     }, [projectedPoints, copies, view, centerX, centerY, worldWidth, kind, width, markerStyle]);
     const openMarker = markers.find((marker) => marker.key === openPointId);
+    /** Opens the popup of a marker, or runs the marker's own click action when it has one. */
+    const activateMarker = (marker: { key: string; point: MapPoint } | null) => {
+        if (marker?.point.onClick) {
+            setOpenPointId(null);
+            marker.point.onClick();
+        } else {
+            setOpenPointId(marker?.key ?? null);
+        }
+    };
 
     const toGeo = (clientX: number, clientY: number): [number, number] | null => {
         const rect = svgRef.current?.getBoundingClientRect();
@@ -642,7 +651,7 @@ export default function PolarMap({
             return;
         }
         // A click (no drag) opens the painted marker under it; on the background, it closes the open popup.
-        if (!current.moved) setOpenPointId(paintedMarkerUnder(event)?.key ?? null);
+        if (!current.moved) activateMarker(paintedMarkerUnder(event));
     };
 
     const switchView = (nextKind: MapProjection, nextHemisphere: Hemisphere) => {
@@ -781,9 +790,9 @@ export default function PolarMap({
                                 aria-label={point.label}
                                 style={{ cursor: "pointer", outline: "none" }}
                                 onPointerDown={(event) => { if (!drawing) event.stopPropagation(); }}
-                                onClick={() => !drawing && setOpenPointId(key)}
+                                onClick={() => !drawing && activateMarker({ key, point })}
                                 onKeyDown={(event) => {
-                                    if (event.key === "Enter" || event.key === " ") setOpenPointId(key);
+                                    if (event.key === "Enter" || event.key === " ") activateMarker({ key, point });
                                 }}
                             >
                                 <title>{point.label}</title>

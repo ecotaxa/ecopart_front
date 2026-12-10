@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { useLocation } from 'react-router-dom';
 
 import { renderWithRouter } from '@/test/utils';
 import { server } from '@/test/msw/server';
@@ -17,6 +18,11 @@ const renderTab = (props: Partial<React.ComponentProps<typeof ProjectStatsTab>> 
     renderWithRouter(<ProjectStatsTab projectId={101} ecoTaxaLinked={true} {...props} />);
 
 const section = (name: string) => screen.getByRole('region', { name });
+
+/** Shows the current path, to check where a click led. */
+function LocationProbe() {
+    return <div data-testid="location">{useLocation().pathname}</div>;
+}
 
 describe('ProjectStatsTab', () => {
     beforeEach(() => {
@@ -125,13 +131,46 @@ describe('ProjectStatsTab', () => {
         renderTab({ canOpenSamples: true });
 
         const map = await screen.findByRole('region', { name: 'Samples distribution' });
-        await user.click(await within(map).findByRole('button', { name: 'tara_002' }));
+        await user.click(await within(map).findByRole('button', { name: 'tara_001' }));
         const sampleLink = within(map).getByRole('link', { name: 'Open sample' });
-        expect(sampleLink).toHaveAttribute('href', '/projects/101/samples/2');
+        expect(sampleLink).toHaveAttribute('href', '/projects/101/samples/1');
         expect(sampleLink).not.toHaveAttribute('target');
 
-        await user.click(within(map).getByRole('button', { name: 'tara_002 (CTD)' }));
-        expect(within(map).getByRole('link', { name: 'Open sample' })).toHaveAttribute('href', '/projects/101/samples/2');
+        await user.click(within(map).getByRole('button', { name: 'tara_001 (CTD)' }));
+        expect(within(map).getByRole('link', { name: 'Open sample' })).toHaveAttribute('href', '/projects/101/samples/1');
+    }, 15000);
+
+    // TC-S11c: a flagged (orange) point goes straight to its sample page
+    it.each([
+        ['tara_003', '/projects/101/samples/3'],          // on land
+        ['tara_002', '/projects/101/samples/2'],          // mismatching positions, sample pin
+        ['tara_002 (CTD)', '/projects/101/samples/2'],    // mismatching positions, CTD cross
+    ])('TC-S11c: a click on the flagged point %s opens its sample page', async (label, path) => {
+        const user = userEvent.setup();
+        answerStats(makeProjectStatsFixture());
+        renderWithRouter(
+            <>
+                <ProjectStatsTab projectId={101} ecoTaxaLinked={true} canOpenSamples={true} />
+                <LocationProbe />
+            </>,
+            { route: '/projects/101/stats' },
+        );
+
+        const map = await screen.findByRole('region', { name: 'Samples distribution' });
+        await user.click(await within(map).findByRole('button', { name: label }));
+        expect(screen.getByTestId('location')).toHaveTextContent(path);
+        expect(within(map).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    }, 15000);
+
+    it('TC-S11d: keeps the popup of a flagged point when the user may not open the samples', async () => {
+        const user = userEvent.setup();
+        answerStats(makeProjectStatsFixture());
+        renderWithRouter(<><ProjectStatsTab projectId={101} ecoTaxaLinked={true} /><LocationProbe /></>, { route: '/projects/101/stats' });
+
+        const map = await screen.findByRole('region', { name: 'Samples distribution' });
+        await user.click(await within(map).findByRole('button', { name: 'tara_003' }));
+        expect(within(map).getByText('Position on land')).toBeInTheDocument();
+        expect(screen.getByTestId('location')).toHaveTextContent('/projects/101/stats');
     }, 15000);
 
     it('TC-S11b: leaves the sample link out of the map popups when the user may not see the figures', async () => {
