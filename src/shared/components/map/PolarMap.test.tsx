@@ -174,6 +174,26 @@ describe('PolarMap', () => {
             expect(Number(corner)).toBeCloseTo(5.4);
         });
 
+        it('zooms in down to a 500 m scale bar on the equator, and no closer', async () => {
+            const user = userEvent.setup();
+            render(<PolarMap points={[point('equator', 0, 7.3)]} height={MAP_HEIGHT} />);
+            const zoomIn = async (times: number) => {
+                for (let step = 0; step < times; step++) await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+            };
+            const scaleLabel = () => screen.getByLabelText(/^Scale: /).getAttribute('aria-label');
+
+            // ZOOM_STEP 1.6: 20 clicks go far past the closest view (200 px per km).
+            await zoomIn(20);
+            expect(scaleLabel()).toBe('Scale: 500 m');
+            await zoomIn(3);
+            expect(scaleLabel()).toBe('Scale: 500 m');
+
+            await user.click(within(screen.getByRole('group', { name: 'Projection' })).getByRole('button', { name: 'Polar' }));
+            await zoomIn(20);
+            // Polar distances are true: 200 px per km, a 500 m bar (200 m if rounding puts 500 m a hair over 100 px).
+            expect(scaleLabel()).toMatch(/^Scale: (500|200) m$/);
+        });
+
         it('never drags the world off the top of the map', () => {
             render(<PolarMap points={spread} height={MAP_HEIGHT} />);
             const map = screen.getByRole('img', { name: /Mercator map/ });
