@@ -17,7 +17,12 @@ import PopupLinks from "../PopupLinks";
 import type { GeoBox, Hemisphere, MapPoint, MapProjection, MarkerShape, MarkerStyle, PolarMapProps } from "./types";
 
 const MIN_ZOOM = 0.6;
-const MAX_ZOOM = 40;
+/**
+ * The closest zoom: 200 px per km on the projection's true scale (the equator in Mercator), so the
+ * scale bar reaches 500 m and samples taken a few hundred metres apart can be told apart.
+ */
+const MAX_PX_PER_KM = 200;
+const EARTH_RADIUS_KM = 6371;
 const ZOOM_STEP = 1.6;
 /** Arc (degrees) shown around a single point, or a tight group of points, when framing them. */
 const MIN_FIT_SPAN_DEG = 20;
@@ -63,6 +68,8 @@ interface View {
 }
 
 const HOME_VIEW: View = { k: 1, x: 0, y: 0 };
+
+const maxZoom = (projection: GeoProjection) => MAX_PX_PER_KM * EARTH_RADIUS_KM / projection.scale();
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -166,8 +173,8 @@ function fitView(
     const ky = (height - 2 * FIT_PADDING) / Math.max(maxY - minY, minSpan);
     // Mercator wraps around: only the latitudes may need to zoom out below the full width.
     const k = kind === "mercator"
-        ? clamp(Math.min(Math.max(kx, 1), ky), minZoom(kind, width, height), MAX_ZOOM)
-        : clamp(Math.min(kx, ky), 1, MAX_ZOOM);
+        ? clamp(Math.min(Math.max(kx, 1), ky), minZoom(kind, width, height), maxZoom(projection))
+        : clamp(Math.min(kx, ky), 1, maxZoom(projection));
     return clampView({ k, x: -k * (minX + maxX) / 2, y: -k * (minY + maxY) / 2 }, kind, projection, height);
 }
 
@@ -177,7 +184,6 @@ const PIN_SIZE = 30;
 const PIN_SCALE = PIN_SIZE / 24;
 const PIN_TRANSFORM = `translate(${-12 * PIN_SCALE},${-22 * PIN_SCALE}) scale(${PIN_SCALE})`;
 
-const EARTH_RADIUS_KM = 6371;
 const SCALE_BAR_MAX_PX = 100;
 
 /** The longest round distance (1, 2 or 5 × 10ⁿ km) drawn in at most `SCALE_BAR_MAX_PX`. */
@@ -186,7 +192,10 @@ function scaleBar(pxPerKm: number) {
     const maxKm = SCALE_BAR_MAX_PX / pxPerKm;
     const magnitude = 10 ** Math.floor(Math.log10(maxKm));
     const km = [5, 2, 1].map((step) => step * magnitude).find((value) => value <= maxKm) ?? magnitude;
-    return { km, px: km * pxPerKm, label: `${km.toLocaleString("en-US", { maximumFractionDigits: 3 })} km` };
+    const label = km < 1
+        ? `${Math.round(km * 1000).toLocaleString("en-US")} m`
+        : `${km.toLocaleString("en-US", { maximumFractionDigits: 3 })} km`;
+    return { km, px: km * pxPerKm, label };
 }
 
 const markerPath = (shape: MarkerShape, size: number) => {
@@ -461,13 +470,14 @@ export default function PolarMap({
             // The projection scale follows the size: the offsets follow it so the same place stays in the centre.
             const ratio = projection.scale() / buildProjection(kind, hemisphere, framed.width, framed.height).scale();
             setView(clampView(
-                { k: clamp(view.k, minZoom(kind, width, height), MAX_ZOOM), x: view.x * ratio, y: view.y * ratio },
+                { k: clamp(view.k, minZoom(kind, width, height), maxZoom(projection)), x: view.x * ratio, y: view.y * ratio },
                 kind, projection, height,
             ));
         }
     }
 
-    const path = useMemo(() => geoPath(projection), [projection]);
+    // 5 decimals, not d3's 3: the paths are scaled up to ~10 000× when zoomed in all the way.
+    const path = useMemo(() => geoPath(projection).digits(5), [projection]);
     const spherePath = useMemo(() => path({ type: "Sphere" }) ?? "", [path]);
     const graticulePath = useMemo(() => path(geoGraticule().step([30, 15])()) ?? "", [path]);
     const landPath = useMemo(() => (land ? path(land) ?? "" : ""), [path, land]);
@@ -551,7 +561,7 @@ export default function PolarMap({
     const scale = scaleBar(pxPerKm);
 
     const zoomBy = (factor: number, anchorX = centerX, anchorY = centerY) => setView((prev) => {
-        const k = clamp(prev.k * factor, minZoom(kind, width, height), MAX_ZOOM);
+        const k = clamp(prev.k * factor, minZoom(kind, width, height), maxZoom(projection));
         const ratio = k / prev.k;
         return clampView({
             k,
