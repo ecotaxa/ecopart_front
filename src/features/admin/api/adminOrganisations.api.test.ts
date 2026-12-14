@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '@/test/msw/server';
-import { mergeOrganisations, searchEdmoOrganisations, searchOrganisations, updateOrganisation } from './adminOrganisations.api';
+import { mergeOrganisations, searchEdmoOrganisations, searchRorOrganisations, searchOrganisations, updateOrganisation } from './adminOrganisations.api';
 
 describe('adminOrganisations API', () => {
     it('TC-AP10: searchOrganisations puts page/limit/sort_by in the query and the filters in the body', async () => {
@@ -57,5 +57,16 @@ describe('adminOrganisations API', () => {
 
         expect(await searchEdmoOrganisations('LOV & co')).toEqual([{ edmo_id: 4962, name: 'Sorbonne University' }]);
         expect(name).toBe('LOV & co');
+    });
+
+    it('TC-AP17: searchRorOrganisations encodes the name', async () => {
+        let name: string | null = null;
+        server.use(http.get('*/organisations/ror', ({ request }) => {
+            name = new URL(request.url).searchParams.get('name');
+            return HttpResponse.json([{ ror_id: '05r5y6641', name: 'Laboratoire d’Océanographie de Villefranche' }]);
+        }));
+
+        expect(await searchRorOrganisations('https://ror.org/05r5y6641')).toEqual([{ ror_id: '05r5y6641', name: 'Laboratoire d’Océanographie de Villefranche' }]);
+        expect(name).toBe('https://ror.org/05r5y6641');
     });
 });

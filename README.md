@@ -1358,26 +1358,29 @@ Members and admins change the status on each card: **VALIDATE** (graphs shown) a
 
 ### AP. Admin — Organisations Tab (`AdminOrganisationsTab`, `adminOrganisations.api`)
 
-*`features/admin/components/AdminOrganisationsTab.test.tsx` — hits `POST /organisations/searches` (list), `PATCH /organisations/:id` (edit dialog), `GET /organisations/edmo` (EDMO search), `POST /organisations/:id/merge` (merge dialog) and `DELETE /organisations/:id`. `adminOrganisations.api.test.ts` pins the request shapes against MSW; `organisationMerge.test.ts` and `userFilterParams.test.ts` cover the default merge target and the `?organisation=` parsing.*
+*`features/admin/components/AdminOrganisationsTab.test.tsx` — hits `POST /organisations/searches` (list), `PATCH /organisations/:id` (edit dialog), `GET /organisations/edmo` and `GET /organisations/ror` (EDMO and ROR searches), `POST /organisations/:id/merge` (merge dialog) and `DELETE /organisations/:id`. `adminOrganisations.api.test.ts` pins the request shapes against MSW; `organisationMerge.test.ts` and `userFilterParams.test.ts` cover the default merge target and the `?organisation=` parsing.*
 
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
-| **TC-AP1** | List sorted by name, EDMO link | 2 organisations, one with EDMO id 4962. | Render the tab. | • The search is sorted by `asc(organisation_name)`.<br>• The EDMO id links to `https://edmo.seadatanet.org/report/4962`. |
-| **TC-AP2** | Without EDMO id only | The tab is loaded. | Switch **Without EDMO id only** on. | The search filters `organisation_edmo_id = null`. |
+| **TC-AP1** | List sorted by name, EDMO and ROR links | 2 organisations, one with EDMO id 4962, one with ROR id 05r5y6641. | Render the tab. | • The search is sorted by `asc(organisation_name)`.<br>• The EDMO id links to `https://edmo.seadatanet.org/report/4962`, the ROR id to `https://ror.org/05r5y6641`. |
+| **TC-AP2** | Without EDMO or ROR id only | The tab is loaded. | Switch **Without EDMO or ROR id only** on. | The search filters `organisation_edmo_id = null` and `organisation_ror_id = null`. |
 | **TC-AP3** | Edit: EDMO search, EDMO name, save | `GET /organisations/edmo` finds EDMO 1279. | Click a row, search "villefranche", pick the EDMO entry, click **Use the EDMO name**, **Save**. | • `PATCH /organisations/:id` carries the EDMO name and id 1279.<br>• The dialog closes. |
 | **TC-AP4** | Name already used | `PATCH` answers 409 "Organisation name already used by another organisation". | Rename to an existing name and save. | The backend message is shown in the dialog. |
 | **TC-AP5** | Merge into the EDMO one by default | 2 organisations, one with an EDMO id. | Select both, click **MERGE**, confirm. | • The organisation with an EDMO id is kept by default and the users moved are counted.<br>• `POST /organisations/2/merge` carries `{ organisation_ids: [1] }`. |
 | **TC-AP6** | Delete after confirmation | An organisation without users; the confirm dialog is answered yes. | Select it, click **DELETE**. | `DELETE /organisations/1` is sent. |
 | **TC-AP7** | USERS of the selection | Organisation "LOV". | Select it, click **USERS**. | The app navigates to `/admin/users?organisation=["LOV"]`. |
-| **TC-AP8** | EDMO down | `GET /organisations/edmo` answers 502. | Type a name in the EDMO field. | "EDMO cannot be searched now" is shown, not "No EDMO organisation found". |
+| **TC-AP8** | EDMO down | `GET /organisations/edmo` answers 502. | Type a name in the EDMO field. | "EDMO cannot be searched now" is shown, not "No EDMO organisation found: search ROR below". |
 | **TC-AP9** | EDMO search cut at 200 | The EDMO search answers 200 matches. | Type "university", then narrow it. | "Only 200 matches are shown: type more of the name, or the EDMO id." heads the list, and goes once fewer matches come back. |
 | **TC-AP10** *(API)* | `searchOrganisations` query + body split | MSW captures `POST /organisations/searches`. | Call with page/limit/sort_by and a filter array. | `page`/`limit`/`sort_by` are in the query; the filters are the body. |
 | **TC-AP11** *(API)* | `updateOrganisation` sends only the fields given | MSW captures `PATCH /organisations/:id`. | Call with `{ organisation_edmo_id: null }`. | The body is `{ organisation_edmo_id: null }`. |
 | **TC-AP12** *(API)* | `mergeOrganisations` | MSW captures `POST /organisations/:id/merge`. | Call `mergeOrganisations(2, [5, 7])`. | `POST /organisations/2/merge` carries `{ organisation_ids: [5, 7] }`. |
 | **TC-AP13** *(API)* | `searchEdmoOrganisations` encodes the name | MSW captures `GET /organisations/edmo`. | Call with "LOV & co". | The `name` query parameter is "LOV & co" and the matches are returned. |
-| **TC-AP14** | Default merge target | — | Call `defaultMergeTarget` on several lists. | The organisation with an EDMO id, else the one with most users, else the lowest id. |
+| **TC-AP14** | Default merge target | — | Call `defaultMergeTarget` on several lists. | The organisation with an EDMO id, else the one with a ROR id, else the one with most users, else the lowest id. |
 | **TC-AP15** | `?project=` / `?owner=` id parsing | — | Parse `"3, 1,x,-2,3"` and `null`. | `[3, 1]` and `[]`: invalid ids and duplicates dropped. |
 | **TC-AP16** | `?organisation=` parsing | — | Parse a JSON array with duplicates, blanks and a number, then non-arrays. | The distinct non-blank names (commas kept); anything else gives `[]`. |
+| **TC-AP17** *(API)* | `searchRorOrganisations` encodes the name | MSW captures `GET /organisations/ror`. | Call with "https://ror.org/05r5y6641". | The `name` query parameter is the URL as typed and the matches are returned. |
+| **TC-AP18** | Edit: not in EDMO, ROR id and name, save | `GET /organisations/edmo` finds nothing, `GET /organisations/ror` finds ROR 05r5y6641. | Click a row, search EDMO, then ROR, pick the ROR entry, click **Use the ROR name**, **Save**. | • "No EDMO organisation found: search ROR below" is shown.<br>• The ROR page link is `https://ror.org/05r5y6641`.<br>• `PATCH /organisations/:id` carries the ROR name and `organisation_ror_id: "05r5y6641"`. |
+| **TC-AP19** | Remove the ROR id | An organisation with ROR id 05r5y6641. | Click its row, **Remove the ROR id**, **Save**. | `PATCH /organisations/:id` carries `{ organisation_ror_id: null }`. |
 
 ### AG. Admin — Projects Tab (`AdminProjectsTab`)
 

@@ -12,6 +12,7 @@ const ORGANISATION_FIELDS: ServerFields = {
     organisation_id: { sort: "organisation_id", filter: "organisation_id", type: "number" },
     organisation_name: { sort: "organisation_name", filter: "organisation_name" },
     organisation_edmo_id: { sort: "organisation_edmo_id", filter: "organisation_edmo_id", type: "number" },
+    organisation_ror_id: { sort: "organisation_ror_id", filter: "organisation_ror_id" },
     user_count: { sort: "user_count", filter: "user_count", type: "number" },
     organisation_creation_utc_date_time: { sort: "organisation_creation_utc_date_time" },
 };
@@ -20,18 +21,21 @@ const ORGANISATION_FIELDS: ServerFields = {
 export const ADMIN_ORGANISATIONS_QUERY_KEY = ["admin", "organisations"] as const;
 
 const NO_EXTRA_FILTERS: SearchFilter[] = [];
-/** The organisations without EDMO id: the ones left to normalise. */
-const WITHOUT_EDMO_FILTERS: SearchFilter[] = [{ field: "organisation_edmo_id", operator: "=", value: "null" }];
+/** The organisations with neither EDMO nor ROR id: the ones left to identify. */
+const UNIDENTIFIED_FILTERS: SearchFilter[] = [
+    { field: "organisation_edmo_id", operator: "=", value: "null" },
+    { field: "organisation_ror_id", operator: "=", value: "null" },
+];
 
 /**
  * Hook backing the admin ORGANISATIONS tab: server-side pagination, sort and
  * search against POST /organisations/searches, checkbox selection, and the bulk
- * DELETE of organisations without users. Renaming, the EDMO id and merging go
+ * DELETE of organisations without users. Renaming, the EDMO and ROR ids and merging go
  * through dialogs that call `refreshAfterChange` once done.
  */
-export const useAdminOrganisationsTable = (withoutEdmoOnly = false) => {
+export const useAdminOrganisationsTable = (unidentifiedOnly = false) => {
     const queryClient = useQueryClient();
-    const extraFilters = useMemo(() => (withoutEdmoOnly ? WITHOUT_EDMO_FILTERS : NO_EXTRA_FILTERS), [withoutEdmoOnly]);
+    const extraFilters = useMemo(() => (unidentifiedOnly ? UNIDENTIFIED_FILTERS : NO_EXTRA_FILTERS), [unidentifiedOnly]);
 
     const table = useServerTable<AdminOrganisation>({
         queryKey: [...ADMIN_ORGANISATIONS_QUERY_KEY],
@@ -49,7 +53,7 @@ export const useAdminOrganisationsTable = (withoutEdmoOnly = false) => {
     const { runBulkAction, selectedIds, refetch } = table;
 
     /**
-     * After a rename, an EDMO id or a merge: the grid, the user lists (their
+     * After a rename, an EDMO or ROR id or a merge: the grid, the user lists (their
      * organisation) and the organisation names offered in the forms change.
      */
     const refreshAfterChange = useCallback(async () => {

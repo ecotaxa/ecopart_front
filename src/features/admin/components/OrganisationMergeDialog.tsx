@@ -19,8 +19,8 @@ interface OrganisationMergeDialogProps {
 /**
  * Merge organisations of the same institution, as the EDMO normalisation does: the
  * organisation kept keeps its name, the users of the others move to it, the others
- * are deleted. Organisations with different EDMO ids are different institutions:
- * the backend refuses them.
+ * are deleted. Organisations with different EDMO ids, or different ROR ids, are
+ * different institutions: the backend refuses them.
  */
 export default function OrganisationMergeDialog({ organisations, onClose, onMerged }: OrganisationMergeDialogProps) {
     const [targetId, setTargetId] = useState<number | null>(null);
@@ -66,7 +66,7 @@ export default function OrganisationMergeDialog({ organisations, onClose, onMerg
                             key={organisation.organisation_id}
                             value={organisation.organisation_id}
                             control={<Radio />}
-                            label={`${organisation.organisation_name} — ${organisation.user_count} user(s)${organisation.organisation_edmo_id !== null ? `, EDMO ${organisation.organisation_edmo_id}` : ""}`}
+                            label={`${organisation.organisation_name} — ${organisation.user_count} user(s)${organisation.organisation_edmo_id !== null ? `, EDMO ${organisation.organisation_edmo_id}` : ""}${organisation.organisation_ror_id !== null ? `, ROR ${organisation.organisation_ror_id}` : ""}`}
                         />
                     ))}
                 </RadioGroup>

@@ -18,7 +18,7 @@ function LocationProbe() {
 
 // ---------------------------------------------------------------------------
 // The admin ORGANISATIONS tab: POST /organisations/searches (list),
-// PATCH /organisations/:id (edit dialog), GET /organisations/edmo (EDMO search),
+// PATCH /organisations/:id (edit dialog), GET /organisations/edmo and /ror (EDMO and ROR searches),
 // POST /organisations/:id/merge (merge dialog), DELETE /organisations/:id.
 // ---------------------------------------------------------------------------
 type SearchCall = { sort_by: string | null; filters: unknown };
@@ -28,6 +28,7 @@ const makeOrganisation = (overrides: Partial<AdminOrganisation> = {}): AdminOrga
     organisation_id: 1,
     organisation_name: 'LOV',
     organisation_edmo_id: null,
+    organisation_ror_id: null,
     organisation_creation_utc_date_time: '2026-11-30T00:00:00.000Z',
     user_count: 3,
     ...overrides,
@@ -59,26 +60,28 @@ describe('AdminOrganisationsTab', () => {
         vi.restoreAllMocks();
     });
 
-    it('TC-AP1: lists the organisations sorted by name, with a link to the EDMO page', async () => {
-        mockSearch([LOV, SORBONNE]);
+    it('TC-AP1: lists the organisations sorted by name, with a link to the EDMO and ROR pages', async () => {
+        mockSearch([{ ...LOV, organisation_ror_id: '05r5y6641' }, SORBONNE]);
 
         renderTab();
 
         expect(await screen.findByText('Sorbonne University')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: '4962' })).toHaveAttribute('href', 'https://edmo.seadatanet.org/report/4962');
+        expect(screen.getByRole('link', { name: '05r5y6641' })).toHaveAttribute('href', 'https://ror.org/05r5y6641');
         await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.sort_by).toBe('asc(organisation_name)'));
     });
 
-    it('TC-AP2: filters the organisations without EDMO id', async () => {
+    it('TC-AP2: filters the organisations with neither EDMO nor ROR id', async () => {
         const user = userEvent.setup();
         mockSearch([LOV]);
 
         renderTab();
         await screen.findByText('LOV');
-        await user.click(screen.getByLabelText('Without EDMO id only'));
+        await user.click(screen.getByLabelText('Without EDMO or ROR id only'));
 
         await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.filters).toEqual([
             { field: 'organisation_edmo_id', operator: '=', value: 'null' },
+            { field: 'organisation_ror_id', operator: '=', value: 'null' },
         ]));
     });
 
@@ -203,7 +206,7 @@ describe('AdminOrganisationsTab', () => {
         await user.type(within(dialog).getByLabelText('EDMO organisation'), 'villefranche');
 
         expect(await screen.findByText('EDMO cannot be searched now')).toBeInTheDocument();
-        expect(screen.queryByText('No EDMO organisation found')).not.toBeInTheDocument();
+        expect(screen.queryByText('No EDMO organisation found: search ROR below')).not.toBeInTheDocument();
     });
 
     it('TC-AP9: tells the admin to narrow an EDMO search that hit the 200 matches limit', async () => {
@@ -227,5 +230,58 @@ describe('AdminOrganisationsTab', () => {
         await user.type(input, ' 1');
         expect(await screen.findByText('University 1 (EDMO 1001)')).toBeInTheDocument();
         await waitFor(() => expect(screen.queryByText(hint)).not.toBeInTheDocument());
+    });
+
+    it('TC-AP18: an organisation not in EDMO gets its ROR id and name, the ROR id removed later', async () => {
+        const user = userEvent.setup();
+        mockSearch([LOV]);
+        const patchBodies: unknown[] = [];
+        let rorSearched: string | null = null;
+        const villefranche = { ror_id: '05r5y6641', name: 'Laboratoire d’Océanographie de Villefranche' };
+        server.use(
+            http.get('*/organisations/edmo', () => HttpResponse.json([])),
+            http.get('*/organisations/ror', ({ request }) => {
+                rorSearched = new URL(request.url).searchParams.get('name');
+                return HttpResponse.json([villefranche]);
+            }),
+            http.patch('*/organisations/:id', async ({ request }) => {
+                patchBodies.push(await request.json());
+                return HttpResponse.json({ ...LOV, organisation_name: villefranche.name, organisation_ror_id: villefranche.ror_id });
+            }),
+        );
+
+        renderTab();
+        await user.click(await screen.findByText('LOV'));
+        const dialog = await screen.findByRole('dialog');
+        await user.type(within(dialog).getByLabelText('EDMO organisation'), 'villefranche oceanographic');
+        expect(await screen.findByText('No EDMO organisation found: search ROR below')).toBeInTheDocument();
+
+        await user.type(within(dialog).getByLabelText('ROR organisation'), 'villefranche oceanographic');
+        await user.click(await screen.findByText('Laboratoire d’Océanographie de Villefranche (ROR 05r5y6641)'));
+        expect(within(dialog).getByRole('link', { name: 'ROR page of 05r5y6641' })).toHaveAttribute('href', 'https://ror.org/05r5y6641');
+        await user.click(within(dialog).getByRole('button', { name: 'Use the ROR name' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(patchBodies).toEqual([{ organisation_name: villefranche.name, organisation_ror_id: '05r5y6641' }]));
+        expect(rorSearched).toBe('villefranche oceanographic');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('TC-AP19: removes the ROR id of an organisation', async () => {
+        const user = userEvent.setup();
+        mockSearch([{ ...LOV, organisation_ror_id: '05r5y6641' }]);
+        let patchBody: unknown;
+        server.use(http.patch('*/organisations/:id', async ({ request }) => {
+            patchBody = await request.json();
+            return HttpResponse.json(LOV);
+        }));
+
+        renderTab();
+        await user.click(await screen.findByText('LOV'));
+        const dialog = await screen.findByRole('dialog');
+        await user.click(within(dialog).getByRole('button', { name: 'Remove the ROR id' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(patchBody).toEqual({ organisation_ror_id: null }));
     });
 });
