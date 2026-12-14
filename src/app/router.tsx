@@ -27,6 +27,7 @@ const TasksPage = lazy(() => import("@/features/projects/pages/TasksPage"));
 const AdminPage = lazy(() => import("@/features/admin/pages/AdminPage"));
 const NotFoundPage = lazy(() => import("@/features/errors/pages/NotFoundPage"));
 const ExplorePage = lazy(() => import("@/features/explore/pages/ExplorePage"));
+const ExportSelectionPage = lazy(() => import("@/features/explore/pages/ExportSelectionPage"));
 
 /** Wraps a lazily-loaded page in the suspense fallback shown while its chunk downloads. */
 const page = (element: ReactNode) => <Suspense fallback={<PageFallback />}>{element}</Suspense>;
@@ -91,6 +92,8 @@ export const router = createBrowserRouter([
                     </AdminRoute>
                 ),
             },
+            // Reached from the "Export selection" button of the Explore page.
+            { path: "/explore/export", element: protectedPage(<ExportSelectionPage />) },
             // Public: anyone can browse the data; exporting needs an account.
             { path: "/explore/:tabName?", element: page(<ExplorePage />) },
             { path: "*", element: page(<NotFoundPage />) },

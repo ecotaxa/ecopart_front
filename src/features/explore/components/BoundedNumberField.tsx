@@ -10,6 +10,7 @@ interface BoundedNumberFieldProps {
     /** Accessible name when the field has no visible label. */
     ariaLabel?: string;
     unit?: string;
+    disabled?: boolean;
     sx?: SxProps<Theme>;
 }
 
@@ -20,7 +21,7 @@ const parse = (text: string) => (text.trim() === "" ? NaN : Number(text));
  * [min, max]; anything else shows in error and is given up on leaving the field. A value
  * set elsewhere (the slider, a reset) rewrites the field.
  */
-export default function BoundedNumberField({ value, min, max, onChange, label, ariaLabel, unit, sx }: BoundedNumberFieldProps) {
+export default function BoundedNumberField({ value, min, max, onChange, label, ariaLabel, unit, disabled, sx }: BoundedNumberFieldProps) {
     const [text, setText] = useState(String(value));
     // Adjusted during render, not in an effect, so the field never shows a stale value.
     const [shown, setShown] = useState(value);
@@ -36,6 +37,7 @@ export default function BoundedNumberField({ value, min, max, onChange, label, a
             size="small"
             label={label}
             value={text}
+            disabled={disabled}
             error={!accepts(parse(text))}
             onChange={(event) => {
                 setText(event.target.value);

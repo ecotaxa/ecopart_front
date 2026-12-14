@@ -533,7 +533,9 @@ The **test** runner (label `ecopart-test`) lives on a different machine and was 
   * Automated accessibility checks (axe) on top of the keyboard-navigation tests
   * E2E tests (Playwright)
 * features to come:
-  * export: the Explore page's **Export selection** button has no action yet
+  * export page (`/explore/export`): the options shown greyed with a "Next version" tag
+    (custom bin bounds, EcoTaxa classification per bin, CTD per bin, unified particle
+    export) and the ODV format wait for the backend
   * the EcoTaxa graph of time series on the Explore page (shown as "coming soon")
 
 ---
@@ -1588,6 +1590,34 @@ The front mirrors the backend policy to hide what would be refused: roles `admin
 | - | Map popups (`ExploreMap`, `samplePopup`) | - | Click a sample on the map. | • The popup names the project and the instrument and links to the sample and project pages, in a new tab.<br>• The sample page is left out of a private project the user has no privilege on; members, admins and visible projects get it. |
 | - | Map markers (`ExploreMap`) | - | Render the map, zoom in. | Fine circles with a white halo under their fill on the world view, in their own shape once zoomed in. |
 | - | Band labels (`chartScales`) | - | Label bands of several heights. | Every band is labelled while tall enough, else every 2, 5, 10… bands. |
+| - | Selection handed over to the export page | Logged in. | Open `/explore/exportable`, untick **Time**, apply, click **Export selection**. | • `/explore/export` opens.<br>• The applied criteria, the bins and the size classes of the graphs are saved in the tab (`sessionStorage`). |
+| - | Criteria back from the export page | A selection was handed over. | Come back with **Modify selection** / **Back to Explore data** (router state `restoreSelection`), or with the browser Back button. | The criteria are back, already applied: the selection is requested without a click on **Apply filters**. |
+| - | Fresh Explore page | A selection was handed over. | Reach `/explore/exportable` by a link, or open `/explore?projects=1`. | • By a link: empty criteria, no selection request.<br>• With `?projects=`: the projects of the route win. |
+| - | Handed-over selection forgotten | A selection was handed over and restored. | Apply other criteria, or click **Clear all**. | Nothing is saved in the tab any more. |
+
+### AN2. Export selection page (`ExportSelectionPage`, `useExportTask`, `export.api`, `exportSelection` utils)
+
+*`features/explore/pages/ExportSelectionPage.test.tsx` · `features/explore/utils/exportSelection.test.ts` · `features/explore/api/export.api.test.ts` · `test/routing/ExploreRoute.test.tsx`. No `TC-…` id yet: run them by file. The page (`/explore/export`, logged-in users) receives the criteria applied in Explore through `sessionStorage` (`saveExploreSelection`), asks `POST /explore/export-selection` which of the matching samples each export accepts, and starts `POST /exports/binned` or `POST /exports/archive` with those sample ids. The fixtures of `explore.handlers.ts` answer for a user who may export the two Tara samples as a binned export and none as an archive (`exportSelection`), or both (`memberExportSelection`). The export and task routes have no default handler: each test declares its own. `downloadTaskFile` is mocked (it writes a file through the browser).*
+
+| ID | Title | Preconditions | Steps | Expected Result |
+| --- | --- | --- | --- | --- |
+| - | No selection | Nothing saved in the tab. | Open `/explore/export`. | "There is no selection to export" with **Go to Explore data**; `/explore/export-selection` is not requested. |
+| - | Recap of the selection | A selection of one project was handed over. | Open the page. | • The criteria show as chips, with the date they were applied.<br>• "Left out of the export": 3 samples match, 2 can be exported, 1 has not passed visual QC.<br>• The counters, instruments, pressures and dates are those of the exportable selection. |
+| - | Products offered | The user is a member of no project of the selection. | Open the page. | **Binned export** is chosen; **Archive recovery** is disabled and says why; the unified export, the "Next version" options and ODV are disabled. |
+| - | Archive limited to the user's projects | The archive takes 1 sample of 2. | Choose **Archive recovery**. | "Limited to the projects you are a member or manager of: 1 sample of 2."; a component no sample has (CTD) is disabled. |
+| - | Binned export, default options | - | Click **Start export**, let the task run then end. | • The summary announces the files, the bins (with a row estimate for depth profiles) and 45 × 4 columns.<br>• `/exports/binned` receives the two sample ids, `auto`, 5 m, 1 h, `detailed`, `tsv`.<br>• The task card shows the progress and the last log line, then **Download archive** and the `WARNING` lines of the log. |
+| - | Binned export, chosen options | - | Choose reduced classes, Parquet, a 20 m bin, time for every sample, start. | The summary follows each choice (60 columns, `.parquet` files, row estimate, "1 h time bins") and the request carries them. |
+| - | Archive recovery of a member | The archive takes both samples. | Choose **Archive recovery**, untick **Vignettes**, tick **Exclude not living categories**, start. | `/exports/archive` receives the two sample ids, the five components kept, the EcoTaxa option and `tsv`; the task card describes the export. |
+| - | Export refused | `/exports/binned` answers 400. | Click **Start export**. | The backend message shows; no task card; the button is usable again. |
+| - | Cancel | An export was started. | Click **Cancel**. | `/tasks/<id>/cancel` is called; the card says how the task ended, without download. |
+| - | Started export found again | An export was started in this tab, and it failed. | Open the page again. | The task card is back without a new request, with the error of the task; another export can be started. |
+| - | Nothing exportable | No sample may be exported. | Open the page. | A warning, the projects to ask access to with their **Request access** mail link, no product and no **Start export**. |
+| - | Exportable samples unreadable | `/explore/export-selection` answers 500. | Open the page. | The backend message shows, no **Start export**. |
+| - | Back to Explore | - | Click **Back to Explore data · Exportable selection**, or **Modify selection**. | `/explore/exportable` opens with the router state `restoreSelection`. |
+| - | Route guard | - | Open `/explore/export` anonymous, then logged in. | Anonymous: sent to `/login`. Logged in: the export page, not an Explore tab. |
+| - | Selection in the tab (`exportSelection`) | - | Save, read and clear the selection and the started export. | A round trip keeps everything; garbage or a selection without sample type reads as none; missing parts fall back to the defaults; a new hand-over forgets the export started before. |
+| - | Wording and requests (`exportSelection`) | - | Describe criteria, bins and exports; build both requests. | The criteria in words and in order; the bin axes of each mode; the row estimate of depth profiles; the components an archive may hold with their sample counts; the bodies of both export routes. |
+| - | API helpers (`export.api`) | MSW. | Call both helpers. | `POST /exports/binned` and `POST /exports/archive` with the request as body, the task returned; a refusal surfaces as an `ApiError`. |
 
 ### AO. Shared grid helpers, concurrency & EcoTaxa project picker
 

@@ -8,6 +8,7 @@ import { createEmptyDraft, toFilters } from '../utils/exploreFilters';
 import {
     exploreQueryKeys,
     fetchExploreEcoTaxa,
+    fetchExploreExportSelection,
     fetchExploreGraphs,
     fetchExploreImages,
     fetchExploreMap,
@@ -77,6 +78,13 @@ describe('explore API', () => {
         expect(calls[0].body).toEqual({ mode: 'depth', filters });
     });
 
+    it('POSTs the same request to know which samples each export accepts', async () => {
+        const calls = capture('post', '/explore/export-selection', exploreFixtures.exportSelection);
+
+        await expect(fetchExploreExportSelection({ mode: 'all', filters })).resolves.toEqual(exploreFixtures.exportSelection);
+        expect(calls[0]).toEqual(expect.objectContaining({ method: 'POST', path: '/explore/export-selection', body: { mode: 'all', filters } }));
+    });
+
     it('POSTs the EcoTaxa request apart', async () => {
         const calls = capture('post', '/explore/ecotaxa', exploreFixtures.ecotaxa);
 
@@ -114,6 +122,7 @@ describe('explore API', () => {
         expect(exploreQueryKeys.projects).toEqual(['explore', 'projects']);
         expect(exploreQueryKeys.selection(request, 1)).toEqual(['explore', 'selection', { mode: 'depth', filters, viewer: 1 }]);
         expect(exploreQueryKeys.selection(request, null)).not.toEqual(exploreQueryKeys.selection(request, 1));
+        expect(exploreQueryKeys.exportSelection(request, 1)).toEqual(['explore', 'exportSelection', { mode: 'depth', filters, viewer: 1 }]);
         expect(exploreQueryKeys.graphs({ ...request, pressure_bin: 5, time_bin: 1 }, 1)[2]).toMatchObject({ pressure_bin: 5, time_bin: 1 });
     });
 });
