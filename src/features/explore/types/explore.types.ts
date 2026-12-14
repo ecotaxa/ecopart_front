@@ -200,6 +200,38 @@ export interface ExploreSelectionResponse {
     exportable: ExploreSelectionPart;
 }
 
+/** The samples one export route accepts, with what the Export selection page needs to describe and size the export. */
+export interface ExploreExportSubset {
+    /** Ascending. */
+    sample_ids: number[];
+    nb_projects: number;
+    /** Depth profiles. */
+    nb_depth: number;
+    /** Time series. */
+    nb_time: number;
+    /** Pressure covered by the depth profiles, summed over them, in dbar: sizes the depth bins. */
+    depth_extent_dbar: number;
+    /** Samples per instrument model. */
+    instruments: LabelCount[];
+    nb_ctd: number;
+    nb_ecotaxa: number;
+    nb_with_vignettes: number;
+}
+
+/** The answer of `POST /explore/export-selection`: what the logged-in user may export of a selection. */
+export interface ExploreExportSelection {
+    /** Every sample matching the criteria. */
+    nb_samples: number;
+    /** What `POST /exports/binned` accepts: project exportable by the user, visual QC validated. */
+    binned: ExploreExportSubset;
+    /** Of those, what `POST /exports/archive` accepts: the user is an admin, a manager or a member of the project. */
+    archive: ExploreExportSubset;
+    left_out: {
+        not_allowed: { nb_samples: number; projects: ExploreProjectRow[] };
+        not_validated: { nb_samples: number };
+    };
+}
+
 /** The EcoTaxa part of a summary, served apart by `POST /explore/ecotaxa` (it calls EcoTaxa). */
 export interface ExploreEcoTaxaSummary {
     /** Display names of the taxa used by the samples, sorted. */

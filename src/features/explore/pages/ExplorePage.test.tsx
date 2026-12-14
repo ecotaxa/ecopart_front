@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 
 // The map is replaced by a stand-in, memoized like the real one, which reports its renders.
@@ -24,6 +24,8 @@ import { server } from '@/test/msw/server';
 import { ecotaxaHandler } from '@/test/msw/explore.handlers';
 import { loginAsUser, logoutUser } from '@/test/helpers/auth.helpers';
 import { ECOTAXA_POLL_MS } from '../hooks/useExploreData';
+import { createEmptyDraft, toFilters } from '../utils/exploreFilters';
+import { readExploreSelection, saveExploreSelection } from '../utils/exportSelection';
 import ExplorePage from './ExplorePage';
 
 const renderPage = (route = '/explore') => renderWithRouter(
@@ -49,6 +51,8 @@ describe('ExplorePage', () => {
     });
 
     beforeEach(() => {
+        // The selection handed over to the export page stays in the tab.
+        window.sessionStorage.clear();
         loginAsUser();
         requests = [];
         server.events.removeAllListeners('request:start');
@@ -340,6 +344,136 @@ describe('ExplorePage', () => {
 
         await waitFor(() => expect(bodies).toHaveLength(1));
         expect(bodies[0].filters?.pressure_range).toEqual([200, 6000]);
+    });
+
+    describe('with the export page', () => {
+        /** Explore between a page that links to it and the export page. */
+        const renderBetween = (route: string) => renderWithRouter(
+            <Routes>
+                <Route
+                    path="/from"
+                    element={(
+                        <>
+                            <Link to="/explore/exportable">Explore data</Link>
+                            <Link to="/explore/exportable" state={{ restoreSelection: true }}>Modify selection</Link>
+                        </>
+                    )}
+                />
+                <Route path="/explore/export" element={<div data-testid="export-page" />} />
+                <Route path="/explore/:tabName?" element={<ExplorePage />} />
+            </Routes>,
+            { route },
+        );
+
+        /** What an earlier click on "Export selection" left: the depth profiles of a project. */
+        const handOver = (projectId = 1) => saveExploreSelection({
+            filters: { ...toFilters(createEmptyDraft()), project_ids: [projectId], sample_types: ['depth'] },
+            aggregation: { pressure_bin: 10, time_bin: 2 },
+            size_classes: { depth: 'detailed', time: 'reduced' },
+            selected_at: '2026-12-14T09:30:00.000Z',
+        });
+
+        const captureSelectionBodies = () => {
+            const bodies: { mode: string; filters: { project_ids: number[] } | null }[] = [];
+            server.events.on('request:start', async ({ request }) => {
+                if (new URL(request.url).pathname === '/explore/selection') bodies.push(await request.clone().json());
+            });
+            return bodies;
+        };
+
+        it('hands the applied selection over when "Export selection" is clicked', async () => {
+            const user = userEvent.setup();
+            renderBetween('/explore/exportable');
+
+            await user.click(screen.getByRole('checkbox', { name: 'Time' }));
+            await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+            const exportButton = screen.getByRole('button', { name: /Export selection/ });
+            await waitFor(() => expect(exportButton).toBeEnabled());
+            expect(readExploreSelection()).toBeNull();
+            await user.click(exportButton);
+
+            expect(screen.getByTestId('export-page')).toBeInTheDocument();
+            const handedOver = readExploreSelection();
+            expect(handedOver).toMatchObject({
+                filters: { sample_types: ['depth'], project_ids: [] },
+                aggregation: { pressure_bin: 5, time_bin: 1 },
+                size_classes: { depth: 'reduced', time: 'reduced' },
+            });
+            expect(Number.isNaN(Date.parse(handedOver!.selected_at))).toBe(false);
+        });
+
+        it('gets its criteria back, already applied, when the export page sends back to it', async () => {
+            handOver();
+            const bodies = captureSelectionBodies();
+            const user = userEvent.setup();
+            renderBetween('/from');
+
+            await user.click(screen.getByRole('link', { name: 'Modify selection' }));
+
+            expect(screen.getByRole('heading', { name: 'Exportable selection' })).toBeInTheDocument();
+            expect(screen.getByRole('checkbox', { name: 'Depth' })).toBeChecked();
+            expect(screen.getByRole('checkbox', { name: 'Time' })).not.toBeChecked();
+            expect(screen.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
+            expect(await screen.findByRole('button', { name: 'Tara Oceans 2009 (120)' })).toBeInTheDocument();
+            await waitFor(() => expect(bodies).toHaveLength(1));
+            expect(bodies[0]).toMatchObject({ mode: 'depth', filters: { project_ids: [1] } });
+            await waitFor(() => expect(screen.getByRole('button', { name: /Export selection/ })).toBeEnabled());
+            // Kept: the export page may be opened again with the browser Forward button.
+            expect(readExploreSelection()).not.toBeNull();
+        });
+
+        it('gets them back with the Back button of the browser too', async () => {
+            handOver();
+            const bodies = captureSelectionBodies();
+            // The first entry of the history is read as a Back or a reload.
+            renderBetween('/explore/exportable');
+
+            expect(screen.getByRole('checkbox', { name: 'Time' })).not.toBeChecked();
+            expect(screen.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
+            await waitFor(() => expect(bodies).toHaveLength(1));
+            expect(bodies[0]).toMatchObject({ mode: 'depth', filters: { project_ids: [1] } });
+        });
+
+        it('opens empty when reached by a link, whatever was handed over before', async () => {
+            handOver();
+            const user = userEvent.setup();
+            renderBetween('/from');
+
+            await user.click(screen.getByRole('link', { name: 'Explore data' }));
+
+            expect(screen.getByRole('heading', { name: 'Exportable selection' })).toBeInTheDocument();
+            expect(screen.getByRole('checkbox', { name: 'Time' })).toBeChecked();
+            expect(screen.getByRole('button', { name: 'Apply filters' })).toBeEnabled();
+            expect(screen.getByRole('button', { name: /Export selection/ })).toBeDisabled();
+            await waitFor(() => expect(callsTo('/explore/projects')).toHaveLength(1));
+            expect(callsTo('/explore/selection')).toHaveLength(0);
+        });
+
+        it('lets the projects of the route win over a handed-over selection', async () => {
+            handOver(2);
+            const bodies = captureSelectionBodies();
+            renderBetween('/explore?projects=1');
+
+            expect(screen.getByRole('checkbox', { name: 'Time' })).toBeChecked();
+            await waitFor(() => expect(bodies).toHaveLength(1));
+            expect(bodies[0]).toMatchObject({ mode: 'all', filters: { project_ids: [1] } });
+        });
+
+        it('forgets the handed-over selection once other criteria are applied, or all are cleared', async () => {
+            handOver();
+            const user = userEvent.setup();
+            renderBetween('/explore/exportable');
+
+            await user.click(screen.getByRole('checkbox', { name: 'Time' }));
+            expect(readExploreSelection()).not.toBeNull();
+            await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+            expect(readExploreSelection()).toBeNull();
+
+            handOver();
+            await user.click(screen.getByRole('button', { name: 'Clear all' }));
+            expect(readExploreSelection()).toBeNull();
+            expect(screen.getByRole('button', { name: /Export selection/ })).toBeDisabled();
+        });
     });
 
     describe('for an anonymous visitor', () => {

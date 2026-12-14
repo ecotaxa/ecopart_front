@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router-dom";
 import {
     Alert, Box, Button, Container, Divider, LinearProgress, Stack, Tab, Tabs, Tooltip, Typography,
 } from "@mui/material";
@@ -33,6 +33,7 @@ import {
 } from "../types/explore.types";
 import {
     DEFAULT_AGGREGATION,
+    EMPTY_BOUNDS_DRAFT,
     boundsError,
     createEmptyDraft,
     dateRangeError,
@@ -44,6 +45,12 @@ import {
     toFilters,
     type ExploreFiltersDraft,
 } from "../utils/exploreFilters";
+import {
+    clearExploreSelection,
+    readExploreSelection,
+    saveExploreSelection,
+    type SavedExploreSelection,
+} from "../utils/exportSelection";
 
 const REDUCED_SIZE_CLASSES: Record<ExploreSampleType, ExploreSizeClasses> = { depth: "reduced", time: "reduced" };
 
@@ -79,6 +86,10 @@ const TABS: { slug: ExploreTab; label: string; icon: ReactElement }[] = [
  * a user without any privilege (no contact e-mail), the exportable one showing
  * what a login would let them export. Only the export itself needs an account.
  *
+ * "Export selection" hands the applied criteria over to the Export selection page
+ * (`/explore/export`). Coming back from it, by its buttons or by the browser Back
+ * button, applies them again: the page state is not in the URL.
+ *
  * The project pages open it on their projects (`?projects=12,15`): that project
  * filter is applied from the start.
  */
@@ -86,25 +97,36 @@ export default function ExplorePage() {
     const { tabName } = useParams<{ tabName?: string }>();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const navigationType = useNavigationType();
     const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
     const tab: ExploreTab = TABS.find((t) => t.slug === tabName)?.slug ?? "stats";
 
-    const [draft, setDraft] = useState<ExploreFiltersDraft>(() => ({
-        ...createEmptyDraft(),
-        project_ids: parseProjectIds(searchParams.get("projects")),
-    }));
+    // The selection handed over to the export page, when the user comes back from it. A link
+    // from a project page (`?projects=`) wins, and so does any other way into the page.
+    const [restored] = useState<SavedExploreSelection | null>(() => {
+        if (searchParams.get("projects")) return null;
+        const asked = (location.state as { restoreSelection?: boolean } | null)?.restoreSelection === true;
+        return asked || navigationType === "POP" ? readExploreSelection() : null;
+    });
+
+    const [draft, setDraft] = useState<ExploreFiltersDraft>(() => (restored
+        ? { ...restored.filters, bounds: restored.filters.bounds ? toBoundsDraft(restored.filters.bounds) : EMPTY_BOUNDS_DRAFT }
+        : { ...createEmptyDraft(), project_ids: parseProjectIds(searchParams.get("projects")) }));
     const [applied, setApplied] = useState<ExploreFilters | null>(
-        () => (draft.project_ids.length > 0 ? toFilters(draft) : null),
+        () => (restored || draft.project_ids.length > 0 ? toFilters(draft) : null),
     );
-    const [aggregation, setAggregation] = useState<ExploreAggregation>(DEFAULT_AGGREGATION);
+    const [aggregation, setAggregation] = useState<ExploreAggregation>(restored?.aggregation ?? DEFAULT_AGGREGATION);
     // Counts the applied selections: the map frames the samples of a new one, and keeps
     // its view when the filters are cleared.
-    const [fitRequest, setFitRequest] = useState(0);
+    const [fitRequest, setFitRequest] = useState(restored ? 1 : 0);
     const [drawing, setDrawing] = useState(false);
     const [sumChildTaxa, setSumChildTaxa] = useState(true);
     const [includePredicted, setIncludePredicted] = useState(false);
-    const [sizeClasses, setSizeClasses] = useState<Record<ExploreSampleType, ExploreSizeClasses>>(REDUCED_SIZE_CLASSES);
+    const [sizeClasses, setSizeClasses] = useState<Record<ExploreSampleType, ExploreSizeClasses>>(
+        restored?.size_classes ?? REDUCED_SIZE_CLASSES,
+    );
 
     const data = useExploreData(applied, { aggregation, tab, sumChildTaxa, includePredicted, sizeClasses });
     // The sample types of the applied selection: both before any filter.
@@ -128,12 +150,20 @@ export default function ExplorePage() {
         setDrawing(false);
         setApplied(draftFilters);
         setFitRequest((count) => count + 1);
+        clearExploreSelection();
     };
 
     const clearAll = () => {
         setDraft(createEmptyDraft());
         setApplied(null);
         setDrawing(false);
+        clearExploreSelection();
+    };
+
+    const exportSelection = () => {
+        if (!applied) return;
+        saveExploreSelection({ filters: applied, aggregation, size_classes: sizeClasses, selected_at: new Date().toISOString() });
+        navigate("/explore/export");
     };
 
     const handleBoundsDrawn = useCallback((bounds: GeoBounds) => {
@@ -306,6 +336,7 @@ export default function ExplorePage() {
                                                 variant="outlined"
                                                 endIcon={<FileDownloadIcon />}
                                                 disabled={exportDisabledReason !== null}
+                                                onClick={exportSelection}
                                             >
                                                 Export selection
                                             </Button>

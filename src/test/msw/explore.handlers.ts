@@ -3,6 +3,8 @@ import { http, HttpResponse } from 'msw';
 import type {
     ExploreEcoTaxaGraphs,
     ExploreEcoTaxaResponse,
+    ExploreExportSelection,
+    ExploreExportSubset,
     ExploreGraphs,
     ExploreImage,
     ExploreMapSample,
@@ -21,6 +23,9 @@ import type {
 // answer whatever the body, with or without a session, like the backend.
 // `ecotaxaHandler(n)` answers a partial EcoTaxa part n times before the complete
 // one, like the backend while it reads the statistics from EcoTaxa.
+// POST /explore/export-selection answers for the test user, who may export the
+// two Tara samples binned but is a member of no exportable project (no archive
+// recovery); `memberExportSelection` is the answer for a member of Tara.
 // ---------------------------------------------------------------------------
 
 const projects: ExploreProjectOption[] = [
@@ -234,9 +239,38 @@ const pendingEcotaxaGraphs: ExploreEcoTaxaGraphs = {
     nb_samples_pending: 2,
 };
 
+/** The two exportable Tara samples: 200 and 400 dbar deep, one with a CTD file, both in EcoTaxa with vignettes. */
+const exportSubset: ExploreExportSubset = {
+    sample_ids: [101, 102],
+    nb_projects: 1,
+    nb_depth: 2,
+    nb_time: 0,
+    depth_extent_dbar: 600,
+    instruments: [{ label: 'UVP5HD', count: 2 }],
+    nb_ctd: 1,
+    nb_ecotaxa: 2,
+    nb_with_vignettes: 2,
+};
+
+const emptyExportSubset: ExploreExportSubset = {
+    sample_ids: [], nb_projects: 0, nb_depth: 0, nb_time: 0, depth_extent_dbar: 0, instruments: [], nb_ctd: 0, nb_ecotaxa: 0, nb_with_vignettes: 0,
+};
+
+/** POST /explore/export-selection: the Green Edge sample is left out, its visual QC not done. */
+const exportSelection: ExploreExportSelection = {
+    nb_samples: 3,
+    binned: exportSubset,
+    archive: emptyExportSubset,
+    left_out: { not_allowed: { nb_samples: 0, projects: [] }, not_validated: { nb_samples: 1 } },
+};
+
+/** The same for a member of Tara, who may also recover its files. */
+const memberExportSelection: ExploreExportSelection = { ...exportSelection, archive: exportSubset };
+
 /** What the explore handlers answer, for the assertions of the tests. */
 export const exploreFixtures = {
     projects, mapSamples, selection, ecotaxa, partialEcotaxa, images, graphs, detailedGraphs, ecotaxaGraphs, pendingEcotaxaGraphs,
+    exportSelection, memberExportSelection, emptyExportSubset, taraRow, greenEdgeRow,
 };
 
 /** POST /explore/ecotaxa: `partialAnswers` partial EcoTaxa parts, then the complete one. */
@@ -256,6 +290,7 @@ export const createExploreHandlers = () => [
     http.get('*/explore/projects', () => HttpResponse.json({ projects })),
     http.post('*/explore/map', () => HttpResponse.json({ samples: mapSamples })),
     http.post('*/explore/selection', () => HttpResponse.json(selection)),
+    http.post('*/explore/export-selection', () => HttpResponse.json(exportSelection)),
     ecotaxaHandler(),
     http.post('*/explore/images', () => HttpResponse.json({ images })),
     ecotaxaGraphsHandler(),

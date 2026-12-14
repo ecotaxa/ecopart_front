@@ -5,6 +5,7 @@ import type {
     ExploreAggregation,
     ExploreEcoTaxaGraphs,
     ExploreEcoTaxaResponse,
+    ExploreExportSelection,
     ExploreFilters,
     ExploreGraphs,
     ExploreImage,
@@ -22,7 +23,8 @@ import type {
 // Every route but GET /explore/projects takes `{ mode, filters }` as a JSON
 // body: `mode` is the sample types filter, one type (depth / time) or both (all,
 // refused by /explore/graphs), `filters: null` means no criterion.
-// Anonymous users may call them all: only exporting (the /exports routes) needs a session.
+// Anonymous users may call them all but /explore/export-selection: exporting (that route
+// and the /exports ones, `export.api.ts`) needs a session.
 // ============================================================================
 
 /** Number of random object images drawn per request (the backend default). */
@@ -80,6 +82,8 @@ export const exploreQueryKeys = {
     ecotaxaGraphs: (request: ExploreEcoTaxaGraphsRequest, viewer: Viewer) =>
         [...EXPLORE_ROOT_QUERY_KEY, "ecotaxaGraphs", { ...request, viewer }] as const,
     images: (request: ExploreImagesRequest) => [...EXPLORE_ROOT_QUERY_KEY, "images", request] as const,
+    exportSelection: (request: ExploreRequest, viewer: Viewer) =>
+        [...EXPLORE_ROOT_QUERY_KEY, "exportSelection", { ...request, viewer }] as const,
 };
 
 const post = <T>(path: string, body: unknown) => http<T>(path, { method: "POST", body: JSON.stringify(body) });
@@ -120,4 +124,9 @@ export function fetchExploreGraphs(request: ExploreGraphsRequest): Promise<Explo
 /** POST /explore/graphs/ecotaxa: the concentrations per EcoTaxa category of the depth profiles. */
 export function fetchExploreEcoTaxaGraphs(request: ExploreEcoTaxaGraphsRequest): Promise<ExploreEcoTaxaGraphs> {
     return post<ExploreEcoTaxaGraphs>("/explore/graphs/ecotaxa", request);
+}
+
+/** POST /explore/export-selection: the samples of the selection each export accepts, and those left out (session needed). */
+export function fetchExploreExportSelection(request: ExploreRequest): Promise<ExploreExportSelection> {
+    return post<ExploreExportSelection>("/explore/export-selection", request);
 }
