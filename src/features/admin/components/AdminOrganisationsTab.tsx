@@ -11,20 +11,27 @@ import { useNavigate } from "react-router-dom";
 
 import InfoTooltip from "@/shared/components/InfoTooltip";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
-import { type AdminOrganisation, EDMO_REPORT_URL } from "../api/adminOrganisations.api";
+import { type AdminOrganisation, EDMO_REPORT_URL, ROR_URL } from "../api/adminOrganisations.api";
 import { useAdminOrganisationsTable } from "../hooks/useAdminOrganisationsTable";
 import OrganisationEditDialog from "./OrganisationEditDialog";
 import OrganisationMergeDialog from "./OrganisationMergeDialog";
 
+/** The search box hint per searched attribute; the ids not listed are matched exactly. */
+const SEARCH_PLACEHOLDERS: Record<string, string> = {
+    organisation_name: "Name...",
+    organisation_ror_id: "ROR id...",
+};
+
 /**
  * Admin ORGANISATIONS tab: the organisation referential the users choose from
  * (register, profile). Organisations typed by users are normalised here, as in
- * EcoTaxa: official name and EDMO id (row click), duplicates merged, unused ones
- * deleted.
+ * EcoTaxa: official name and EDMO id, or ROR id when not in EDMO (row click),
+ * duplicates merged, unused ones deleted. New organisations are looked up in EDMO
+ * then ROR by the backend when users type them.
  */
 export default function AdminOrganisationsTab() {
     const navigate = useNavigate();
-    const [withoutEdmoOnly, setWithoutEdmoOnly] = useState(false);
+    const [unidentifiedOnly, setUnidentifiedOnly] = useState(false);
     const [editing, setEditing] = useState<AdminOrganisation | null>(null);
     const [merging, setMerging] = useState<AdminOrganisation[] | null>(null);
 
@@ -37,7 +44,7 @@ export default function AdminOrganisationsTab() {
         isActionRunning,
         handleDeleteOrganisations, refreshAfterChange,
         snackbar, showSnackbar, closeSnackbar,
-    } = useAdminOrganisationsTable(withoutEdmoOnly);
+    } = useAdminOrganisationsTable(unidentifiedOnly);
 
     // The selection can span pages: its rows are kept as they were selected, for the merge dialog.
     const [selectedRowsById, setSelectedRowsById] = useState<Map<number, AdminOrganisation>>(() => new Map());
@@ -84,6 +91,23 @@ export default function AdminOrganisationsTab() {
                 )
                 : "—",
         },
+        {
+            field: "organisation_ror_id",
+            headerName: "ROR id",
+            width: 120,
+            renderCell: (params) => params.row.organisation_ror_id !== null
+                ? (
+                    <Link
+                        href={`${ROR_URL}${params.row.organisation_ror_id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {params.row.organisation_ror_id}
+                    </Link>
+                )
+                : "—",
+        },
         { field: "user_count", headerName: "Users", width: 90, align: "center", headerAlign: "center" },
         {
             field: "organisation_creation_utc_date_time",
@@ -117,7 +141,7 @@ export default function AdminOrganisationsTab() {
                         <TextField
                             size="small"
                             label="Search"
-                            placeholder={searchAttribute === "organisation_name" ? "Name..." : "Id (exact)"}
+                            placeholder={SEARCH_PLACEHOLDERS[searchAttribute] ?? "Id (exact)"}
                             value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
                             sx={{ width: 300 }}
@@ -132,11 +156,12 @@ export default function AdminOrganisationsTab() {
                         >
                             <MenuItem value="organisation_name">Name</MenuItem>
                             <MenuItem value="organisation_edmo_id">EDMO id</MenuItem>
+                            <MenuItem value="organisation_ror_id">ROR id</MenuItem>
                             <MenuItem value="organisation_id">Id</MenuItem>
                         </TextField>
                         <FormControlLabel
-                            control={<Switch checked={withoutEdmoOnly} onChange={(e) => setWithoutEdmoOnly(e.target.checked)} />}
-                            label="Without EDMO id only"
+                            control={<Switch checked={unidentifiedOnly} onChange={(e) => setUnidentifiedOnly(e.target.checked)} />}
+                            label="Without EDMO or ROR id only"
                         />
                     </Stack>
                 </Box>
@@ -148,7 +173,7 @@ export default function AdminOrganisationsTab() {
                         <InfoTooltip
                             title={
                                 <Typography variant="caption" component="p">
-                                    Click a row to rename the organisation or set its EDMO id. MERGE moves the users
+                                    Click a row to rename the organisation or set its EDMO or ROR id. MERGE moves the users
                                     of the selected organisations to the one you keep and deletes the others. DELETE
                                     only removes organisations without users. USERS lists their users.
                                 </Typography>
