@@ -17,7 +17,7 @@ interface BinnedExportOptionsProps {
 /** Upper bound of the last size class of each histogram. */
 const LARGEST_CLASS: Record<ExploreSizeClasses, string> = { reduced: "16.4 mm", detailed: "26 mm" };
 
-/** The options of the binned export: bin axis, size classes, bin sizes, content, table format. */
+/** The options of the binned export: bin axis, size classes, bin sizes, content, format of the particle table. */
 export default function BinnedExportOptions({ options, onChange, subset }: BinnedExportOptionsProps) {
     const axes = binAxes(subset, options.bin_mode);
 
@@ -108,7 +108,7 @@ export default function BinnedExportOptions({ options, onChange, subset }: Binne
                     checked
                     disabled
                     label="Sample and project metadata"
-                    description="metadata/samples and metadata/projects, always included."
+                    description="metadata/samples.tsv and metadata/projects.tsv, always included and always in TSV."
                 />
                 <CheckChoice
                     checked
@@ -126,9 +126,9 @@ export default function BinnedExportOptions({ options, onChange, subset }: Binne
                 <CheckChoice checked={false} disabled label="CTD per bin" tag={NEXT_VERSION} />
             </OptionGroup>
 
-            <OptionGroup title="Table format" hint="Applies to the three tables.">
+            <OptionGroup title="Particle table format" hint="Applies to the particle table. The metadata tables are always TSV.">
                 <RadioGroup
-                    aria-label="Table format"
+                    aria-label="Particle table format"
                     value={options.format}
                     onChange={(_event, value) => onChange({ format: value as ExportTableFormat })}
                 >

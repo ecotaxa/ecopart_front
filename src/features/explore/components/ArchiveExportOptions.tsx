@@ -1,6 +1,5 @@
-import { Alert, RadioGroup, Stack, Typography } from "@mui/material";
+import { Alert, Stack, Typography } from "@mui/material";
 
-import type { ExportTableFormat } from "../api/export.api";
 import type { ExploreExportSubset } from "../types/explore.types";
 import {
     archiveComponentCounts,
@@ -8,7 +7,7 @@ import {
     type ArchiveOptions,
     type OptionalArchiveComponent,
 } from "../utils/exportSelection";
-import { CheckChoice, OptionGroup, RadioChoice } from "./ExportOptionBlocks";
+import { CheckChoice, OptionGroup } from "./ExportOptionBlocks";
 
 interface ArchiveExportOptionsProps {
     options: ArchiveOptions;
@@ -47,7 +46,7 @@ const COMPONENT_TEXTS: Record<OptionalArchiveComponent, { label: string; descrip
 
 const COMPONENT_ORDER: readonly OptionalArchiveComponent[] = ["lpm", "images", "instrument_config", "ctd", "ecotaxa"];
 
-/** The options of the archive recovery: the components to copy, and the format of the metadata tables. */
+/** The options of the archive recovery: the components to copy. The metadata tables are always TSV. */
 export default function ArchiveExportOptions({ options, onChange, subset }: ArchiveExportOptionsProps) {
     const counts = archiveComponentCounts(subset);
     const total = subset.sample_ids.length;
@@ -66,7 +65,7 @@ export default function ArchiveExportOptions({ options, onChange, subset }: Arch
                     checked
                     disabled
                     label="Sample and project metadata"
-                    description="metadata/samples and metadata/projects, always included."
+                    description="metadata/samples.tsv and metadata/projects.tsv, always included."
                 />
                 {COMPONENT_ORDER.map((component) => {
                     const text = COMPONENT_TEXTS[component];
@@ -92,17 +91,6 @@ export default function ArchiveExportOptions({ options, onChange, subset }: Arch
                     label="Exclude not living categories"
                     description="Keeps the living categories only."
                 />
-            </OptionGroup>
-
-            <OptionGroup title="Table format" hint="For the metadata tables only; the copied files keep their format.">
-                <RadioGroup
-                    aria-label="Table format"
-                    value={options.format}
-                    onChange={(_event, value) => onChange({ format: value as ExportTableFormat })}
-                >
-                    <RadioChoice value="tsv" label="TSV" />
-                    <RadioChoice value="parquet" label="Parquet" />
-                </RadioGroup>
             </OptionGroup>
 
             <Alert severity="info" variant="outlined">

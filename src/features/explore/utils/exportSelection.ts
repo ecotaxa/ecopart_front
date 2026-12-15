@@ -220,6 +220,7 @@ export interface BinnedOptions {
     depth_bin: number;
     /** hours */
     time_bin: number;
+    /** Of the particle table; the metadata tables are always TSV. */
     format: ExportTableFormat;
 }
 
@@ -231,7 +232,6 @@ export const OPTIONAL_ARCHIVE_COMPONENTS: readonly OptionalArchiveComponent[] = 
 export interface ArchiveOptions {
     components: Record<OptionalArchiveComponent, boolean>;
     ecotaxa_exclude_not_living: boolean;
-    format: ExportTableFormat;
 }
 
 /** Size classes of each histogram. */
@@ -256,7 +256,6 @@ export function defaultArchiveOptions(filters: ExploreFilters): ArchiveOptions {
     return {
         components: { lpm: true, images: true, instrument_config: true, ctd: true, ecotaxa: true },
         ecotaxa_exclude_not_living: filters.ecotaxa_exclude_not_living,
-        format: "tsv",
     };
 }
 
@@ -308,6 +307,11 @@ export const PRODUCT_LABELS: Record<ExportProduct, string> = { binned: "Binned e
 
 export const FORMAT_LABELS: Record<ExportTableFormat, string> = { tsv: "TSV", parquet: "Parquet" };
 
+/** The formats a binned export comes in: the one chosen is for the particle table, the metadata tables are always TSV. */
+export function describeBinnedFormats(format: ExportTableFormat): string {
+    return format === "tsv" ? FORMAT_LABELS.tsv : `${FORMAT_LABELS[format]} for the particle table, TSV for the metadata tables`;
+}
+
 /** The bin sizes a binned export uses: "5 m depth bins", "1 h time bins", only the axes that slice a sample. */
 export function describeBins(subset: Pick<ExploreExportSubset, "nb_depth" | "nb_time">, options: BinnedOptions): string[] {
     const axes = binAxes(subset, options.bin_mode);
@@ -328,14 +332,13 @@ export function describeBinnedExport(subset: ExploreExportSubset, options: Binne
     ].filter(Boolean).join(" · ");
 }
 
-/** What an archive recovery was asked, on one line: "Archive recovery · 12 samples · 4 components · TSV". */
+/** What an archive recovery was asked, on one line: "Archive recovery · 12 samples · 4 components". */
 export function describeArchiveExport(subset: ExploreExportSubset, options: ArchiveOptions): string {
     const components = archiveComponents(subset, options).length;
     return [
         PRODUCT_LABELS.archive,
         samplesWord(subset.sample_ids.length),
         `${components} ${components === 1 ? "component" : "components"}`,
-        FORMAT_LABELS[options.format],
     ].join(" · ");
 }
 
@@ -356,6 +359,5 @@ export function toArchiveRequest(subset: ExploreExportSubset, options: ArchiveOp
         sample_ids: subset.sample_ids,
         export_types,
         ecotaxa_exclude_not_living: export_types.includes("ecotaxa") && options.ecotaxa_exclude_not_living,
-        format: options.format,
     };
 }
