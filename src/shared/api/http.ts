@@ -51,6 +51,14 @@ export const isNotFound = (error: unknown): boolean =>
     error instanceof ApiError && error.status === 404;
 
 /**
+ * The reverse proxy answered in place of the API. On the servers it gives up on a request that runs
+ * longer than its read timeout and answers 504 (nginx) or 502 (Apache): the API goes on with what
+ * was asked, so the request may well have been carried out.
+ */
+export const isGatewayFailure = (error: unknown): boolean =>
+    error instanceof ApiError && (error.status === 502 || error.status === 504);
+
+/**
  * The 404 a search answers when the text typed for a label attribute matches no
  * label at all: the backend resolves the label to ids first and refuses when
  * there are none (search-tasks.ts, search-projects.ts).

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Container, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
@@ -7,6 +7,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 
 import { useAuthStore } from "@/features/auth";
 import { TASKS_QUERY_KEY } from "@/features/projects/hooks/useTasksTable";
+import { ApiError, isGatewayFailure } from "@/shared/api/http";
 import SectionCard from "@/shared/components/SectionCard";
 import { APP_BAR_HEIGHT, pageBackButtonSx, pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
@@ -51,8 +52,8 @@ const EXPLORE_PATH = "/explore/exportable";
 const SELECTION_STALE_MS = 30_000;
 const PROJECTS_STALE_MS = 5 * 60_000;
 
-// The links of the "task started" notification, as in the other task launches of the application.
-const NOTIFICATION_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
+// The links inside the messages of the page (the "task started" notification, the launch error).
+const MESSAGE_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
 
 /**
  * ExportSelectionPage — export the selection made in Explore data (route
@@ -122,7 +123,7 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
     const [archiveOptions, setArchiveOptions] = useState<ArchiveOptions>(() => defaultArchiveOptions(saved.filters));
     const [started, setStarted] = useState<StartedExport | null>(readStartedExport);
     const [starting, setStarting] = useState(false);
-    const [startError, setStartError] = useState<string | null>(null);
+    const [startError, setStartError] = useState<ReactNode>(null);
     // The task whose start is announced: kept once the notification is closed, so that its text stays while it fades out.
     const [snackbar, setSnackbar] = useState<{ open: boolean; taskId: number | null }>({ open: false, taskId: null });
     const closeSnackbar = () => setSnackbar((previous) => ({ ...previous, open: false }));
@@ -159,7 +160,21 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
             setSnackbar({ open: true, taskId: task.task_id });
             void queryClient.invalidateQueries({ queryKey: [...TASKS_QUERY_KEY] });
         } catch (error) {
-            setStartError(extractErrorMessage(error, "The export could not be started. Try again, or reduce the selection."));
+            // No answer of the API itself: the reverse proxy gave up first, or the connection was lost.
+            // The task may exist all the same, and a second click would start the export twice.
+            if (isGatewayFailure(error) || error instanceof TypeError) {
+                setStartError(
+                    <>
+                        {error instanceof ApiError
+                            ? `The server took too long to answer (HTTP ${error.status}).`
+                            : "The server could not be reached, or its answer was lost."}
+                        {" "}The export may have started anyway: check the <Link to="/tasks" style={MESSAGE_LINK_STYLE}>Tasks page</Link> before starting it again.
+                    </>,
+                );
+                void queryClient.invalidateQueries({ queryKey: [...TASKS_QUERY_KEY] });
+            } else {
+                setStartError(extractErrorMessage(error, "The export could not be started. Try again, or reduce the selection."));
+            }
         } finally {
             setStarting(false);
         }
@@ -278,8 +293,8 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
 
             <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={closeSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
                 <Alert onClose={closeSnackbar} severity="success" variant="filled" sx={{ width: "100%" }}>
-                    Export task <Link to={`/tasks/${snackbar.taskId}`} style={{ ...NOTIFICATION_LINK_STYLE, fontWeight: "bold" }}>#{snackbar.taskId}</Link> started successfully!
-                    You can check its progress here or on the <Link to="/tasks" style={NOTIFICATION_LINK_STYLE}>Tasks page</Link>.
+                    Export task <Link to={`/tasks/${snackbar.taskId}`} style={{ ...MESSAGE_LINK_STYLE, fontWeight: "bold" }}>#{snackbar.taskId}</Link> started successfully!
+                    You can check its progress here or on the <Link to="/tasks" style={MESSAGE_LINK_STYLE}>Tasks page</Link>.
                 </Alert>
             </Snackbar>
         </>

@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { AlertColor } from "@mui/material";
 import type { GridRowSelectionModel } from "@mui/x-data-grid";
 
-import { ApiError } from "@/shared/api/http";
+import { type ApiError, isGatewayFailure } from "@/shared/api/http";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
 import { TASKS_QUERY_KEY } from "./useTasksTable";
 
@@ -76,11 +76,6 @@ const describeQcPreviewError = (error: unknown): string => {
     }
     return message || "The graphs could not be loaded.";
 };
-
-// The API is reached through a reverse proxy on the servers, which gives up on a request that runs
-// longer than its read timeout and answers 504 (nginx) or 502 (Apache) in place of the API.
-const isGatewayFailure = (error: unknown): boolean =>
-    error instanceof ApiError && (error.status === 502 || error.status === 504);
 
 // The importable lists are computed from the project source folder. The first listing of a large
 // project reads every sample archive (minutes for a hundred samples); the server finishes it even

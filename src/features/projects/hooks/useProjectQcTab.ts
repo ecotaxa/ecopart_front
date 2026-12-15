@@ -1,7 +1,7 @@
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AlertColor } from "@mui/material";
 
-import { ApiError } from "@/shared/api/http";
+import { isGatewayFailure } from "@/shared/api/http";
 import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { ConfirmWarningMessage } from "@/shared/components/ConfirmWarningMessage";
 import { useLeaveSignal } from "@/shared/hooks/useLeaveSignal";
@@ -37,9 +37,8 @@ import { useQcGraphsQueue } from "./useQcGraphsQueue";
  */
 export const QC_TAB_LOOK_AHEAD_LIMIT = 20;
 
-// The API sits behind a reverse proxy that answers 502/504 in its place when a request runs too long.
 const describeQcGraphsError = (error: unknown): string => {
-    if (error instanceof ApiError && (error.status === 502 || error.status === 504)) {
+    if (isGatewayFailure(error)) {
         return "The server took too long to compute the graphs of this sample. Retry in a moment.";
     }
     const message = error instanceof Error ? error.message : "";
