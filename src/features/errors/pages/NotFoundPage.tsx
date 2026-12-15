@@ -109,10 +109,13 @@ function Particle404() {
     return (
         <Box
             sx={{
-                width: 1040,
-                height: 480,
+                // The canvas keeps drawing at 1040 x 480 and is scaled down by CSS on narrower
+                // screens: at a fixed 1040 px the whole page scrolled sideways under ~1090 px.
+                width: "100%",
+                maxWidth: 1040,
                 cursor: "pointer",
                 mx: "auto",
+                "& canvas": { display: "block", width: "100%", height: "auto" },
             }}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}

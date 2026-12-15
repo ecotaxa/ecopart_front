@@ -49,7 +49,8 @@ import BackupIcon from "@mui/icons-material/Backup";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import { ProjectDataTab } from "../components/ProjectDataTab";
 import { ProjectQcTab } from "../components/ProjectQcTab";
-import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 
 /** Every tab, in display order, with the action that unlocks it. */
 const TAB_DEFINITIONS: ReadonlyArray<{ slug: string; label: string; icon: React.ReactElement; requires: ProjectAction }> = [
@@ -127,14 +128,14 @@ export default function ProjectDetailsPage() {
 
     if (projectError) {
         return (
-            <Container maxWidth="md" sx={pageContainerSx}>
+            <AppPageContainer>
                 <Stack spacing={3} alignItems="flex-start">
                     <ProjectLoadError error={projectError} />
                     <Button variant="outlined" onClick={() => navigate("/projects")}>
                         BACK TO PROJECTS
                     </Button>
                 </Stack>
-            </Container>
+            </AppPageContainer>
         );
     }
 
@@ -196,19 +197,7 @@ export default function ProjectDetailsPage() {
 
     return (
         <>
-            {/* The main container is "lg" to allow future data tables to be wide */}
-            <Container
-                maxWidth={false} // Disable default width breakpoints
-                sx={{
-                    maxWidth: {
-                        xs: '100%',
-                        md: '900px',
-                        lg: '1100px' // Your value between md and lg
-                    },
-                    mx: 'auto', // Center the container when maxWidth is false
-                    ...pageContainerSx,
-                }}
-            >
+            <AppPageContainer>
 
                 {/* TOP HEADER SECTION (Matches Mockup) */}
                 <Box sx={{ ...pageHeaderSx, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -330,7 +319,7 @@ export default function ProjectDetailsPage() {
                         </Box>
                     </>
                 )}
-            </Container>
+            </AppPageContainer>
 
             <BusyOverlay
                 open={isDeleting}

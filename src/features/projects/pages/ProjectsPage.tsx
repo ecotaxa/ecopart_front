@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
     Box,
-    Container,
     Typography,
     Button,
     TextField,
@@ -41,7 +40,8 @@ import PrivacyFilterSelect from "../components/PrivacyFilterSelect";
 import ProjectQcStateCell from "../components/ProjectQcStateCell";
 import { useAuthStore } from "@/features/auth/store/auth.store";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
-import { pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 
 /**
  * ProjectsPage Component
@@ -220,7 +220,7 @@ export default function ProjectsPage() {
     // ---------------------------------------------------------------------------
     return (
         <>
-            <Container maxWidth="lg" sx={pageContainerSx}>
+            <AppPageContainer>
                 <Box sx={{ ...pageHeaderSx, textAlign: "center" }}>
                     <Typography variant="h4" gutterBottom>
                         My projects
@@ -395,7 +395,7 @@ export default function ProjectsPage() {
                         />
                     </Box>
                 </SectionCard>
-            </Container>
+            </AppPageContainer>
 
             <BusyOverlay open={isActionRunning} message="Deleting project(s)…" />
 

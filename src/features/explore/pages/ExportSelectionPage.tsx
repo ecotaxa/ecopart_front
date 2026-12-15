@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Box, Button, Container, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 
@@ -9,7 +9,8 @@ import { useAuthStore } from "@/features/auth";
 import { TASKS_QUERY_KEY } from "@/features/projects/hooks/useTasksTable";
 import { ApiError, isGatewayFailure } from "@/shared/api/http";
 import SectionCard from "@/shared/components/SectionCard";
-import { APP_BAR_HEIGHT, pageBackButtonSx, pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import { APP_BAR_HEIGHT, pageBackButtonSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
 import {
     exploreQueryKeys,
@@ -72,7 +73,7 @@ export default function ExportSelectionPage() {
     const backToExplore = () => navigate(EXPLORE_PATH, { state: { restoreSelection: true } });
 
     return (
-        <Container maxWidth="lg" sx={pageContainerSx}>
+        <AppPageContainer>
             <Button startIcon={<ArrowBackIcon />} onClick={backToExplore} sx={{ ...pageBackButtonSx, fontWeight: "bold" }}>
                 Back to Explore data · Exportable selection
             </Button>
@@ -91,7 +92,7 @@ export default function ExportSelectionPage() {
                     There is no selection to export. Choose your samples in Explore data, then click <strong>Export selection</strong>.
                 </Alert>
             )}
-        </Container>
+        </AppPageContainer>
     );
 }
 
