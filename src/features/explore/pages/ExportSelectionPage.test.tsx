@@ -144,8 +144,8 @@ describe('ExportSelectionPage', () => {
         expect(products.getByRole('radio', { name: 'Binned export' })).toBeChecked();
         expect(products.getByRole('radio', { name: 'Archive recovery' })).toBeDisabled();
         expect(screen.getByText(/Only for the projects you are a member or manager of: no sample of your selection\./)).toBeInTheDocument();
+        expect(products.getAllByRole('radio')).toHaveLength(2);
         // Announced, not offered yet.
-        expect(products.getByRole('radio', { name: 'Unified particle export' })).toBeDisabled();
         for (const name of ['Custom bin bounds', 'EcoTaxa classification per bin', 'CTD per bin']) {
             expect(screen.getByRole('checkbox', { name })).toBeDisabled();
         }
