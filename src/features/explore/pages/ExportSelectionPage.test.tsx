@@ -322,6 +322,28 @@ describe('ExportSelectionPage', () => {
         expect(screen.getByRole('button', { name: 'Start export' })).toBeEnabled();
     });
 
+    it.each([
+        ['the gateway answers in place of the server', () => new HttpResponse('<html><h1>504 Gateway Time-out</h1></html>', { status: 504, headers: { 'Content-Type': 'text/html' } }),
+            'The server took too long to answer (HTTP 504).'],
+        ['the connection is lost before the answer', () => HttpResponse.error(), 'The server could not be reached, or its answer was lost.'],
+    ])('tells that the export may have started when %s, and points to the Tasks page', async (_label, answer, reason) => {
+        server.use(http.post('*/exports/binned', answer));
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await startButton());
+
+        const tasksLink = await screen.findByRole('link', { name: 'Tasks page' });
+        expect(tasksLink).toHaveAttribute('href', '/tasks');
+        expect(tasksLink.closest('[role="alert"]'))
+            .toHaveTextContent(`${reason} The export may have started anyway: check the Tasks page before starting it again.`);
+        expect(screen.queryByText(/HTTP Error: 504/)).not.toBeInTheDocument();
+        // The task is not known here: nothing is followed, and the export can be started again once checked.
+        expect(screen.queryByRole('heading', { name: 'Export task #77' })).not.toBeInTheDocument();
+        expect(readStartedExport()).toBeNull();
+        expect(screen.getByRole('button', { name: 'Start export' })).toBeEnabled();
+    });
+
     it('cancels the running task and tells how it ended', async () => {
         saveStartedExport({ task_id: 77, description: 'Binned export · 2 samples · 5 m · Detailed classes · TSV' });
         let cancelled = false;
