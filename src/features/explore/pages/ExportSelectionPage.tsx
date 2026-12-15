@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Container, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
@@ -51,6 +51,9 @@ const EXPLORE_PATH = "/explore/exportable";
 // As on the Explore page, whose cached answers are reused.
 const SELECTION_STALE_MS = 30_000;
 const PROJECTS_STALE_MS = 5 * 60_000;
+
+// The links of the "task started" notification, as in the other task launches of the application.
+const NOTIFICATION_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
 
 /**
  * ExportSelectionPage — export the selection made in Explore data (route
@@ -121,7 +124,9 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
     const [started, setStarted] = useState<StartedExport | null>(readStartedExport);
     const [starting, setStarting] = useState(false);
     const [startError, setStartError] = useState<string | null>(null);
-    const [snackbar, setSnackbar] = useState<string | null>(null);
+    // The task whose start is announced: kept once the notification is closed, so that its text stays while it fades out.
+    const [snackbar, setSnackbar] = useState<{ open: boolean; taskId: number | null }>({ open: false, taskId: null });
+    const closeSnackbar = () => setSnackbar((previous) => ({ ...previous, open: false }));
 
     const selection = exportQuery.data;
     const nbBinned = selection?.binned.sample_ids.length ?? 0;
@@ -152,7 +157,7 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
             };
             setStarted(next);
             saveStartedExport(next);
-            setSnackbar(`Export task #${task.task_id} started successfully!`);
+            setSnackbar({ open: true, taskId: task.task_id });
             void queryClient.invalidateQueries({ queryKey: [...TASKS_QUERY_KEY] });
         } catch (error) {
             setStartError(extractErrorMessage(error, "The export could not be started. Try again, or reduce the selection."));
@@ -280,14 +285,10 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
                 </Grid>
             </Grid>
 
-            <Snackbar
-                open={snackbar !== null}
-                autoHideDuration={6000}
-                onClose={() => setSnackbar(null)}
-                anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-            >
-                <Alert onClose={() => setSnackbar(null)} severity="success" variant="filled" sx={{ width: "100%" }}>
-                    {snackbar}
+            <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={closeSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+                <Alert onClose={closeSnackbar} severity="success" variant="filled" sx={{ width: "100%" }}>
+                    Export task <Link to={`/tasks/${snackbar.taskId}`} style={{ ...NOTIFICATION_LINK_STYLE, fontWeight: "bold" }}>#{snackbar.taskId}</Link> started successfully!
+                    You can check its progress here or on the <Link to="/tasks" style={NOTIFICATION_LINK_STYLE}>Tasks page</Link>.
                 </Alert>
             </Snackbar>
         </>

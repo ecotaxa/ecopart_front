@@ -198,7 +198,12 @@ describe('ExportSelectionPage', () => {
 
         await user.click(await startButton());
 
-        expect(await screen.findByText('Export task #77 started successfully!')).toBeInTheDocument();
+        // The same notification as the other task launches: the task and the Tasks page are one click away.
+        const taskLink = await screen.findByRole('link', { name: '#77' });
+        const notification = taskLink.closest<HTMLElement>('[role="alert"]')!;
+        expect(notification).toHaveTextContent('Export task #77 started successfully! You can check its progress here or on the Tasks page.');
+        expect(taskLink).toHaveAttribute('href', '/tasks/77');
+        expect(within(notification).getByRole('link', { name: 'Tasks page' })).toHaveAttribute('href', '/tasks');
         expect(bodies).toEqual([{
             sample_ids: [101, 102], bin_mode: 'auto', bin_size_m: 5, bin_size_h: 1, size_classes: 'detailed', format: 'tsv',
         }]);
