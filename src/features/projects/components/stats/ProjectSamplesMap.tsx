@@ -16,7 +16,8 @@ const positionOf = (latitude: number | null, longitude: number | null): { latitu
  * a cross on the position read from its CTD file; both orange when they are too
  * far apart, and the position used orange when it is on land. The popup of both links to the sample page when the user may open it
  * (`canOpenSamples`). Warns about samples without CTD file, mismatching positions
- * and positions on land.
+ * and positions on land. The markers have no white outline: on a dense track the
+ * outlines covered the colours.
  */
 export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
     map: ProjectStatsMap;
@@ -108,6 +109,7 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                 height={360}
                 maxHeight={560}
                 emptyMessage="No sample position to show"
+                markerOutline={null}
                 legend={<MapLegend sampleColor={sampleColor} ctdColor={ctdColor} mismatchColor={mismatchColor} />}
             />
         </StatsSection>
