@@ -534,8 +534,8 @@ The **test** runner (label `ecopart-test`) lives on a different machine and was 
   * E2E tests (Playwright)
 * features to come:
   * export page (`/explore/export`): the options shown greyed with a "Next version" tag
-    (custom bin bounds, EcoTaxa classification per bin, CTD per bin, unified particle
-    export) and the ODV format wait for the backend
+    (custom bin bounds, EcoTaxa classification per bin, CTD per bin) and the ODV format
+    wait for the backend
   * the EcoTaxa graph of time series on the Explore page (shown as "coming soon")
 
 ---
@@ -1603,7 +1603,7 @@ The front mirrors the backend policy to hide what would be refused: roles `admin
 | --- | --- | --- | --- | --- |
 | - | No selection | Nothing saved in the tab. | Open `/explore/export`. | "There is no selection to export" with **Go to Explore data**; `/explore/export-selection` is not requested. |
 | - | Recap of the selection | A selection of one project was handed over. | Open the page. | • The criteria show as chips, with the date they were applied.<br>• "Left out of the export": 3 samples match, 2 can be exported, 1 has not passed visual QC.<br>• The counters, instruments, pressures and dates are those of the exportable selection. |
-| - | Products offered | The user is a member of no project of the selection. | Open the page. | **Binned export** is chosen; **Archive recovery** is disabled and says why; the unified export, the "Next version" options and ODV are disabled. |
+| - | Products offered | The user is a member of no project of the selection. | Open the page. | **Binned export** is chosen; **Archive recovery** is disabled and says why; no other product is offered; the "Next version" options and ODV are disabled. |
 | - | Archive limited to the user's projects | The archive takes 1 sample of 2. | Choose **Archive recovery**. | "Limited to the projects you are a member or manager of: 1 sample of 2."; a component no sample has (CTD) is disabled. |
 | - | Binned export, default options | - | Click **Start export**, let the task run then end. | • The summary announces the files, the bins (with a row estimate for depth profiles) and 45 × 4 columns.<br>• `/exports/binned` receives the two sample ids, `auto`, 5 m, 1 h, `detailed`, `tsv`.<br>• The task card shows the progress and the last log line, then **Download archive** and the `WARNING` lines of the log. |
 | - | Binned export, chosen options | - | Choose reduced classes, Parquet, a 20 m bin, time for every sample, start. | The summary follows each choice (60 columns, `particles.parquet` beside `projects.tsv` and `samples.tsv`, the metadata tables being always TSV, row estimate, "1 h time bins") and the request carries them. |

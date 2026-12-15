@@ -26,7 +26,6 @@ import ExportSummaryCard from "../components/ExportSummaryCard";
 import ExportTaskCard from "../components/ExportTaskCard";
 import { modeOf } from "../utils/exploreFilters";
 import {
-    NEXT_VERSION,
     PRODUCT_LABELS,
     defaultArchiveOptions,
     defaultBinnedOptions,
@@ -203,7 +202,7 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
                                         aria-label="Export product"
                                         value={activeProduct}
                                         onChange={(_event, value) => setProduct(value as ExportProduct)}
-                                        sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 2 }}
+                                        sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)" }, gap: 2 }}
                                     >
                                         <ProductChoice
                                             value="binned"
@@ -220,14 +219,6 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
                                             label={PRODUCT_LABELS.archive}
                                             description="The files of each sample exactly as they were imported: particle data, vignettes, instrument configuration, CTD, plus the EcoTaxa classification."
                                             note={`Raw pressures, no descent filter. For re-processing with your own tools.${archiveLimit}`}
-                                        />
-                                        <ProductChoice
-                                            value="unified"
-                                            selected={false}
-                                            disabled
-                                            label="Unified particle export"
-                                            tag={NEXT_VERSION}
-                                            description="One row per image and pixel-area class, in the UVP6 format for UVP5 and UVP6 alike, to recompute everything by hand."
                                         />
                                     </RadioGroup>
                                     <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
