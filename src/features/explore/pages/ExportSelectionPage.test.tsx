@@ -188,6 +188,8 @@ describe('ExportSelectionPage', () => {
         const content = within(await screen.findByRole('list', { name: 'Content of the archive' }));
         expect(content.getByText('ecopart_export_binned_<task>.zip')).toBeInTheDocument();
         expect(content.getByText('particles.tsv')).toBeInTheDocument();
+        expect(content.getByText('projects.tsv')).toBeInTheDocument();
+        expect(content.getByText('samples.tsv')).toBeInTheDocument();
         expect(screen.getByText('2 samples in 1 project')).toBeInTheDocument();
         // 600 dbar by steps of 5 m, and the last bin of each of the 2 profiles.
         expect(screen.getByText('5 m depth bins · about 122 rows for the depth profiles')).toBeInTheDocument();
@@ -243,8 +245,12 @@ describe('ExportSelectionPage', () => {
 
         await user.click(screen.getByRole('radio', { name: 'Parquet' }));
         const content = within(screen.getByRole('list', { name: 'Content of the archive' }));
+        // Parquet is for the particle table only: the metadata tables stay TSV.
         expect(content.getByText('particles.parquet')).toBeInTheDocument();
-        expect(content.getByText('samples.parquet')).toBeInTheDocument();
+        expect(content.getByText('projects.tsv')).toBeInTheDocument();
+        expect(content.getByText('samples.tsv')).toBeInTheDocument();
+        expect(content.queryByText('samples.parquet')).not.toBeInTheDocument();
+        expect(screen.getByText('Parquet for the particle table, TSV for the metadata tables')).toBeInTheDocument();
 
         const depthBin = screen.getByRole('textbox', { name: 'Depth bin' });
         await user.clear(depthBin);
@@ -284,6 +290,9 @@ describe('ExportSelectionPage', () => {
         expect(content.getByText('ecopart_export_raw_<task>.zip')).toBeInTheDocument();
         expect(content.getByText('images/')).toBeInTheDocument();
         expect(screen.getByText('Metadata · Particle data · Vignettes · Instrument configuration · CTD · EcoTaxa')).toBeInTheDocument();
+        // No format to choose: the metadata tables are always TSV, the other files are copied as imported.
+        expect(screen.queryByRole('radio', { name: 'Parquet' })).not.toBeInTheDocument();
+        expect(screen.getByText('TSV for the metadata tables')).toBeInTheDocument();
 
         await user.click(screen.getByRole('checkbox', { name: 'Vignettes' }));
         expect(content.queryByText('images/')).not.toBeInTheDocument();
@@ -295,10 +304,9 @@ describe('ExportSelectionPage', () => {
             sample_ids: [101, 102],
             export_types: ['metadata', 'lpm', 'instrument_config', 'ctd', 'ecotaxa'],
             ecotaxa_exclude_not_living: true,
-            format: 'tsv',
         }]));
         expect(await screen.findByRole('heading', { name: 'Export task #77' })).toBeInTheDocument();
-        expect(screen.getByText('Archive recovery · 2 samples · 5 components · TSV')).toBeInTheDocument();
+        expect(screen.getByText('Archive recovery · 2 samples · 5 components')).toBeInTheDocument();
     });
 
     it('tells why the export could not be started, and starts no task', async () => {

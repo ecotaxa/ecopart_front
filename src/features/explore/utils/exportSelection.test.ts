@@ -11,6 +11,7 @@ import {
     defaultBinnedOptions,
     describeArchiveExport,
     describeBinnedExport,
+    describeBinnedFormats,
     describeBins,
     describeCriteria,
     describeSampleTypes,
@@ -225,6 +226,11 @@ describe('exportSelection', () => {
                 .toBe('Binned export · 12 samples · 5 m · Reduced classes · TSV');
         });
 
+        it('tells that the format chosen is for the particle table only, the metadata tables staying TSV', () => {
+            expect(describeBinnedFormats('tsv')).toBe('TSV');
+            expect(describeBinnedFormats('parquet')).toBe('Parquet for the particle table, TSV for the metadata tables');
+        });
+
         it('sends the samples with the options as the route names them', () => {
             const options = { bin_mode: 'depth' as const, size_classes: 'reduced' as const, depth_bin: 20, time_bin: 12, format: 'parquet' as const };
             expect(toBinnedRequest(subset({ sample_ids: [101, 102] }), options)).toEqual({
@@ -238,7 +244,6 @@ describe('exportSelection', () => {
             expect(defaultArchiveOptions(emptyFilters())).toEqual({
                 components: { lpm: true, images: true, instrument_config: true, ctd: true, ecotaxa: true },
                 ecotaxa_exclude_not_living: false,
-                format: 'tsv',
             });
             expect(defaultArchiveOptions({ ...emptyFilters(), ecotaxa_exclude_not_living: true }).ecotaxa_exclude_not_living).toBe(true);
         });
@@ -252,10 +257,10 @@ describe('exportSelection', () => {
             expect(archiveComponents(subset(), options)).toEqual(['metadata', 'lpm', 'images', 'instrument_config', 'ctd']);
             expect(archiveComponents(subset(), { ...options, components: { ...options.components, images: false, ctd: false } }))
                 .toEqual(['metadata', 'lpm', 'instrument_config']);
-            expect(describeArchiveExport(subset(), options)).toBe('Archive recovery · 12 samples · 5 components · TSV');
+            expect(describeArchiveExport(subset(), options)).toBe('Archive recovery · 12 samples · 5 components');
             const none = { lpm: false, images: false, instrument_config: false, ctd: false, ecotaxa: false };
-            expect(describeArchiveExport(subset({ sample_ids: [1] }), { ...options, components: none, format: 'parquet' }))
-                .toBe('Archive recovery · 1 sample · 1 component · Parquet');
+            expect(describeArchiveExport(subset({ sample_ids: [1] }), { ...options, components: none }))
+                .toBe('Archive recovery · 1 sample · 1 component');
         });
 
         it('asks to exclude the not living categories only when the EcoTaxa classification is exported', () => {
@@ -266,7 +271,6 @@ describe('exportSelection', () => {
                 sample_ids: [101, 102],
                 export_types: ['metadata', 'lpm', 'images', 'instrument_config', 'ctd', 'ecotaxa'],
                 ecotaxa_exclude_not_living: true,
-                format: 'tsv',
             });
             // No sample in EcoTaxa, or the component unchecked: nothing to exclude.
             expect(toArchiveRequest(subset(), options).ecotaxa_exclude_not_living).toBe(false);
