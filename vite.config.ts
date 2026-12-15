@@ -122,6 +122,13 @@ export default defineConfig(({ mode }) => {
                     }
                 },
 
+                // Organisation APIs (admin ORGANISATIONS tab, EDMO and ROR searches).
+                // Not a client-side route, so everything is proxied.
+                "/organisations": {
+                    target: backendUrl,
+                    changeOrigin: true,
+                },
+
                 // Admin APIs (e.g. /admin/stats). "/admin/:tabName?" is also a
                 // client-side route, so a browser navigation must fall back to
                 // the SPA while fetch()/XHR calls are proxied to the backend.
