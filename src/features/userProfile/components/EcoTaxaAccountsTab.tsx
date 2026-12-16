@@ -136,7 +136,7 @@ export function EcoTaxaAccountsTab({ page }: EcoTaxaAccountsTabProps) {
                     <Button
                         variant="outlined" color="inherit" fullWidth startIcon={<AddIcon />}
                         onClick={ecoTaxa.openLinkForm}
-                        sx={{ justifyContent: 'flex-start', p: 2, textTransform: 'none', borderColor: 'divider', color: 'text.primary' }}
+                        sx={{ justifyContent: 'flex-start', p: 2, borderColor: 'divider', color: 'text.primary' }}
                     >
                         Connect to another account
                     </Button>

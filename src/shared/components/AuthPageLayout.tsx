@@ -26,7 +26,7 @@ export const AuthPageLayout = ({
             {/* Centralized Logo — dark ink on transparent, blends on the light page background */}
             <Box
                 component="img"
-                src="/logo_ecopart_dark.png"
+                src="/logo_ecopart_dark.svg"
                 alt="EcoPart"
                 sx={{ height: 48, mb: 2 }}
             />

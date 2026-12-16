@@ -21,6 +21,8 @@ interface LocationOptionProps {
     title: string;
     source: string;
     color: string;
+    /** The marker of this position on the map above. */
+    marker: "pin" | "cross";
     latitude?: number | null;
     longitude?: number | null;
     selected: boolean;
@@ -35,7 +37,7 @@ interface LocationOptionProps {
  * <label>, so a click anywhere on it selects its radio.
  */
 function LocationOption({
-    value, title, source, color, latitude, longitude, selected, available,
+    value, title, source, color, marker, latitude, longitude, selected, available,
     unavailableReason = "No location available", disabled,
 }: LocationOptionProps) {
     const isDisabled = disabled || !available;
@@ -64,7 +66,13 @@ function LocationOption({
             <Radio value={value} disabled={isDisabled} slotProps={{ input: { "aria-label": title } }} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                    <LocationOnIcon sx={{ fontSize: 18, color }} />
+                    {marker === "pin" ? (
+                        <LocationOnIcon sx={{ fontSize: 18, color }} aria-hidden="true" />
+                    ) : (
+                        <Typography component="span" aria-hidden="true" sx={{ width: 18, textAlign: "center", color, fontWeight: 700, lineHeight: 1, fontSize: 14 }}>
+                            ✕
+                        </Typography>
+                    )}
                     <Typography variant="body2" fontWeight={500}>{title}</Typography>
                 </Box>
                 <Typography
@@ -203,6 +211,7 @@ export function SampleMetadataTab({ projectId, project, sample, onSampleUpdated,
                                 title="Location from imported metadata"
                                 source="From local imported data"
                                 color={METADATA_LOCATION_COLOR}
+                                marker="pin"
                                 latitude={sample.latitude}
                                 longitude={sample.longitude}
                                 selected={selectedSource === "metadata"}
@@ -214,6 +223,7 @@ export function SampleMetadataTab({ projectId, project, sample, onSampleUpdated,
                                 title="Location from imported CTD file"
                                 source="From the imported CTD file"
                                 color={CTD_LOCATION_COLOR}
+                                marker="cross"
                                 latitude={sample.ctd_latitude}
                                 longitude={sample.ctd_longitude}
                                 selected={selectedSource === "ctd"}
