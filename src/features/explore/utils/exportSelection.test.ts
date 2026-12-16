@@ -17,7 +17,9 @@ import {
     describeSampleTypes,
     estimateDepthRows,
     formatDateTime,
+    projectsExportSelection,
     readExploreSelection,
+    readExportPageOrigin,
     readStartedExport,
     samplesWord,
     saveExploreSelection,
@@ -93,6 +95,15 @@ describe('exportSelection', () => {
             expect(readExploreSelection()?.filters).toEqual({ ...emptyFilters(), sample_types: ['time'], project_ids: [7] });
         });
 
+        it('from the project pages is every sample of the projects, with the Explore defaults', () => {
+            saveExploreSelection(projectsExportSelection([42, 7]));
+            const read = readExploreSelection();
+            expect(read?.filters).toEqual({ ...emptyFilters(), project_ids: [42, 7] });
+            expect(read?.filters.sample_types).toEqual(['depth', 'time']);
+            expect(read?.aggregation).toEqual({ pressure_bin: 5, time_bin: 1 });
+            expect(read?.size_classes).toEqual({ depth: 'reduced', time: 'reduced' });
+        });
+
         it('forgets the export started for the previous selection at each hand-over', () => {
             saveExploreSelection(savedSelection());
             saveStartedExport({ task_id: 77, description: 'Binned export · 2 samples' });
@@ -118,6 +129,15 @@ describe('exportSelection', () => {
             expect(readStartedExport()).toBeNull();
             window.sessionStorage.setItem(STARTED_KEY, JSON.stringify({ task_id: 77 }));
             expect(readStartedExport()).toEqual({ task_id: 77, description: '' });
+        });
+
+        it('tells where the back button of the export page goes when the page was opened elsewhere than in Explore', () => {
+            expect(readExportPageOrigin({ backTo: { path: '/projects/42/stats', label: 'Back to project' } }))
+                .toEqual({ path: '/projects/42/stats', label: 'Back to project' });
+            expect(readExportPageOrigin(null)).toBeNull();
+            expect(readExportPageOrigin({ restoreSelection: true })).toBeNull();
+            expect(readExportPageOrigin({ backTo: { path: 'https://example.org', label: 'Away' } })).toBeNull();
+            expect(readExportPageOrigin({ backTo: { path: '/projects/42' } })).toBeNull();
         });
     });
 

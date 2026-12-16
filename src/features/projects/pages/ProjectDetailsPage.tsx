@@ -36,6 +36,7 @@ import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { ConfirmWarningMessage } from "@/shared/components/ConfirmWarningMessage";
 import { BusyOverlay } from "@/shared/components/BusyOverlay";
 import { useLeaveSignal } from "@/shared/hooks/useLeaveSignal";
+import { projectsExportSelection, saveExploreSelection, type ExportPageOrigin } from "@/features/explore/utils/exportSelection";
 
 // Icons based on your mockup
 import BarChartIcon from "@mui/icons-material/BarChart";
@@ -145,6 +146,13 @@ export default function ProjectDetailsPage() {
         navigate(`/projects/${projectId}/${newValue}`);
     };
 
+    // Straight to the export page, on every sample of the project; its back button returns to this tab.
+    const handleExportProject = () => {
+        saveExploreSelection(projectsExportSelection([projectId]));
+        const backTo: ExportPageOrigin = { path: `/projects/${projectId}/${currentTab}`, label: "Back to project" };
+        navigate("/explore/export", { state: { backTo } });
+    };
+
     // Shown to a user without privilege while the project is private.
     const hiddenDataNotice = project && !access.can.figures ? <ProjectPrivacyNotice project={project} /> : undefined;
 
@@ -245,6 +253,14 @@ export default function ProjectDetailsPage() {
                         >
                             EXPLORE
                         </Button>
+
+                        {access.can.export_particles && (
+                            <Tooltip describeChild title="Export the samples of this project: binned export or archive recovery">
+                                <Button variant="contained" color="primary" onClick={handleExportProject}>
+                                    EXPORT
+                                </Button>
+                            </Tooltip>
+                        )}
                     </Stack>
                 </Box>
 
