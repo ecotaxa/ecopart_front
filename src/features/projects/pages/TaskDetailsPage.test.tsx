@@ -145,7 +145,7 @@ describe('TaskDetailsPage (Functional)', () => {
         renderWithRouter(
             <Routes>
                 <Route path="/tasks/:taskId/:tabName?" element={<TaskDetailsPage />} />
-                <Route path="/projects/:id/metadata" element={<h1>Project Page</h1>} />
+                <Route path="/projects/:id/stats" element={<h1>Project Page</h1>} />
             </Routes>,
             { route: '/tasks/42/general' },
         );
@@ -156,6 +156,21 @@ describe('TaskDetailsPage (Functional)', () => {
 
         await user.click(within(projects).getByRole('link', { name: 'NIWA_1a6 [534]' }));
         expect(await screen.findByRole('heading', { name: 'Project Page' })).toBeInTheDocument();
+    });
+
+    // TC-S11c: Project of the task
+    it('TC-S11c: the Open project button of the Project ID field opens the STATS tab of the project', async () => {
+        const user = userEvent.setup();
+        renderWithRouter(
+            <Routes>
+                <Route path="/tasks/:taskId/:tabName?" element={<TaskDetailsPage />} />
+                <Route path="/projects/:id/stats" element={<h1>Project Stats Page</h1>} />
+            </Routes>,
+            { route: '/tasks/42/general' },
+        );
+
+        await user.click(await screen.findByRole('button', { name: 'Open project' }));
+        expect(await screen.findByRole('heading', { name: 'Project Stats Page' })).toBeInTheDocument();
     });
 
     // TC-S11b: Export whose projects no longer exist

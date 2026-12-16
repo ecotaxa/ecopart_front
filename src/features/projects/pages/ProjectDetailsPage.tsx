@@ -64,7 +64,8 @@ const TAB_DEFINITIONS: ReadonlyArray<{ slug: string; label: string; icon: React.
     { slug: "backup", label: "BACKUP", icon: <BackupIcon />, requires: "import" },
 ];
 
-const DEFAULT_TAB = "metadata";
+// A project opens on its figures, whatever link led to it.
+const DEFAULT_TAB = "stats";
 
 /** The samples the Data tab sends to the QC tab (`location.state.qcSampleIds`), when they are ids. */
 const qcSampleIdsFromNavigationState = (state: unknown): number[] | undefined => {
@@ -110,7 +111,8 @@ export default function ProjectDetailsPage() {
     const leaveSignal = useLeaveSignal(projectId);
 
     // Tabs are addressed by slug, so hiding one never shifts the others. A tab the
-    // user may not open (deep link, stale navigation state) falls back to METADATA.
+    // user may not open (deep link, stale navigation state) falls back to STATS, which
+    // every viewer sees (it explains a private project's hidden data).
     const visibleTabs = TAB_DEFINITIONS.filter((tab) => access.can[tab.requires]);
     const requestedTab = tabName ?? slugFromNavigationState(location.state) ?? DEFAULT_TAB;
     const currentTab = visibleTabs.some((tab) => tab.slug === requestedTab) ? requestedTab : DEFAULT_TAB;

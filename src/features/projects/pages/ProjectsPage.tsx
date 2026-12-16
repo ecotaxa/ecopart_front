@@ -115,7 +115,7 @@ export default function ProjectsPage() {
     };
 
     const handleRowClick = (params: GridRowParams<Project>) => {
-        navigate(`/projects/${params.row.project_id}/metadata`);
+        navigate(`/projects/${params.row.project_id}/stats`);
     };
 
     const selectedProjectIds =

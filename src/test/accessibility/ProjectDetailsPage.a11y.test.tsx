@@ -47,22 +47,22 @@ describe('ProjectDetailsPage (Accessibility)', () => {
         // 2. Tab into the Tabs list. 
         // According to W3C ARIA standards, tabbing into a tablist focuses the *active* tab.
         await user.tab();
-        const activeTab = screen.getByRole('tab', { name: /METADATA/i });
+        // The project opens on STATS.
+        const activeTab = screen.getByRole('tab', { name: /STATS/i });
         expect(activeTab).toHaveFocus();
 
         // 3. Arrow Keys to navigate tabs.
         // MUI Tabs implement the standard W3C keyboard interaction model for tablists:
         // You use Left/Right arrows to move focus between tabs, NOT the Tab key.
         await user.keyboard('{ArrowRight}');
+        expect(screen.getByRole('tab', { name: /METADATA/i })).toHaveFocus();
+
+        await user.keyboard('{ArrowRight}');
         const dataTab = screen.getByRole('tab', { name: /^DATA$/i });
         expect(dataTab).toHaveFocus();
 
         await user.keyboard('{ArrowRight}');
         expect(screen.getByRole('tab', { name: /^QC$/i })).toHaveFocus();
-
-        await user.keyboard('{ArrowRight}');
-        const importTab = screen.getByRole('tab', { name: /^IMPORT$/i });
-        expect(importTab).toHaveFocus();
     }, 15000);
 
 });

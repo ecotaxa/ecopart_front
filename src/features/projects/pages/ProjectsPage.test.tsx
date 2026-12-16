@@ -150,14 +150,14 @@ describe('ProjectsPage (Functional)', () => {
     }, 15000);
 
     // TC-G5: Row Click Navigation
-    it('TC-G5: should navigate to project details when a row is clicked', async () => {
+    it('TC-G5: should open the STATS tab of the project when a row is clicked', async () => {
         const user = userEvent.setup();
         mockProjectsResponse([MOCK_PROJECT_1]);
 
         renderWithRouter(
             <Routes>
                 <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/projects/:id/:tabName?" element={<h1>Project Details Mock</h1>} />
+                <Route path="/projects/:id/stats" element={<h1>Project Stats Mock</h1>} />
             </Routes>,
             { route: '/projects' }
         );
@@ -166,7 +166,7 @@ describe('ProjectsPage (Functional)', () => {
 
         await user.click(projectCell);
 
-        expect(await screen.findByText('Project Details Mock')).toBeInTheDocument();
+        expect(await screen.findByText('Project Stats Mock')).toBeInTheDocument();
     }, 15000);
 
     // TC-G4b: Delete a managed project from the selection bar
