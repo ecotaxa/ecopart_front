@@ -39,10 +39,10 @@ describe('ProjectDetailsPage (Accessibility)', () => {
         // Wait for page to load
         await screen.findByRole('heading', { name: 'Test Project' });
 
-        // 1. Focus the Explore button just before the tabs
-        const exploreBtn = screen.getByRole('button', { name: /EXPLORE/i });
-        exploreBtn.focus();
-        expect(exploreBtn).toHaveFocus();
+        // 1. Focus the Export button, the last of the header, just before the tabs
+        const exportBtn = screen.getByRole('button', { name: 'EXPORT' });
+        exportBtn.focus();
+        expect(exportBtn).toHaveFocus();
 
         // 2. Tab into the Tabs list. 
         // According to W3C ARIA standards, tabbing into a tablist focuses the *active* tab.

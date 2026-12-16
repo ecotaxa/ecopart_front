@@ -58,6 +58,33 @@ export function saveExploreSelection(selection: SavedExploreSelection): void {
     }
 }
 
+/** Where the back button of the export page goes when the page was not opened from Explore (router state `backTo`). */
+export interface ExportPageOrigin {
+    path: string;
+    label: string;
+}
+
+/** The `backTo` of the router state, null when absent or not an in-app path. */
+export function readExportPageOrigin(state: unknown): ExportPageOrigin | null {
+    const backTo = (state as { backTo?: Partial<ExportPageOrigin> } | null)?.backTo;
+    if (typeof backTo?.path !== "string" || !backTo.path.startsWith("/") || typeof backTo.label !== "string") return null;
+    return { path: backTo.path, label: backTo.label };
+}
+
+/**
+ * The selection the EXPORT buttons of the project pages and of the projects list hand
+ * over: every sample of the projects, with the defaults Explore would have, so that
+ * "Modify selection" opens Explore on those projects.
+ */
+export function projectsExportSelection(projectIds: readonly number[]): SavedExploreSelection {
+    return {
+        filters: { ...toFilters(createEmptyDraft()), project_ids: [...projectIds] },
+        aggregation: DEFAULT_AGGREGATION,
+        size_classes: { depth: "reduced", time: "reduced" },
+        selected_at: new Date().toISOString(),
+    };
+}
+
 /** The selection handed over by Explore, null when there is none or when it cannot be read. */
 export function readExploreSelection(): SavedExploreSelection | null {
     try {

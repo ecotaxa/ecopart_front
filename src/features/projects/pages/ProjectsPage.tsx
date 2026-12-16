@@ -28,6 +28,7 @@ import FilterListIcon from "@mui/icons-material/FilterList";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
 
 import { useNavigate } from "react-router-dom";
 import SectionCard from "@/shared/components/SectionCard";
@@ -42,6 +43,7 @@ import ProjectQcStateCell from "../components/ProjectQcStateCell";
 import { useAuthStore } from "@/features/auth/store/auth.store";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
 import { pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import { projectsExportSelection, saveExploreSelection, type ExportPageOrigin } from "@/features/explore/utils/exportSelection";
 
 /**
  * ProjectsPage Component
@@ -110,6 +112,14 @@ export default function ProjectsPage() {
         navigate(`/explore?projects=${joinedIds}`);
     };
 
+    // Straight to the export page, on every sample of the selected projects; the page tells
+    // which projects the user may not export and how to ask for access.
+    const handleExportSelection = () => {
+        saveExploreSelection(projectsExportSelection(selectedProjectIds));
+        const backTo: ExportPageOrigin = { path: "/projects", label: "Back to projects" };
+        navigate("/explore/export", { state: { backTo } });
+    };
+
     const handleClearSelection = () => {
         setRowSelectionModel({ type: "include", ids: new Set() });
     };
@@ -131,6 +141,13 @@ export default function ProjectsPage() {
             const project = projects.find((candidate) => candidate.project_id === projectId);
             return !project || getProjectAccess(project, currentUser).can.manage;
         });
+
+    // EXPORT SELECTION needs one project the user may export at least; as for DELETE, a
+    // selected project not loaded here is left for the export page to judge.
+    const canExportSelection = selectedProjectIds.some((projectId) => {
+        const project = projects.find((candidate) => candidate.project_id === projectId);
+        return !project || getProjectAccess(project, currentUser).can.export_particles;
+    });
 
     // ---------------------------------------------------------------------------
     // DataGrid Columns Configuration
@@ -369,6 +386,28 @@ export default function ProjectsPage() {
                             >
                                 EXPLORE SELECTION
                             </Button>
+
+                            <Tooltip
+                                title={
+                                    selectedProjectIds.length === 0
+                                        ? "Select at least one project"
+                                        : canExportSelection
+                                            ? "Export the samples of the selected project(s): binned export or archive recovery"
+                                            : "None of the selected projects can be exported yet: they are private or visible, and you are not a member"
+                                }
+                            >
+                                <span>
+                                    <Button
+                                        color="inherit"
+                                        startIcon={<FileDownloadIcon />}
+                                        onClick={handleExportSelection}
+                                        disabled={!canExportSelection}
+                                        sx={{ fontWeight: "bold" }}
+                                    >
+                                        EXPORT SELECTION
+                                    </Button>
+                                </span>
+                            </Tooltip>
                         </Stack>
                     </Box>
 

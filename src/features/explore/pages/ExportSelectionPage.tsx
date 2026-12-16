@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Container, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
@@ -33,6 +33,7 @@ import {
     describeArchiveExport,
     describeBinnedExport,
     readExploreSelection,
+    readExportPageOrigin,
     readStartedExport,
     samplesWord,
     saveStartedExport,
@@ -60,7 +61,8 @@ const MESSAGE_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
  * `/explore/export`, logged-in users).
  *
  * The "Export selection" button of Explore hands its applied criteria over
- * (`saveExploreSelection`); the page asks the backend which of the matching
+ * (`saveExploreSelection`), and so does the EXPORT button of a project page, with
+ * the project as only criterion; the page asks the backend which of the matching
  * samples each export accepts, lets the user pick a product and its options, and
  * starts the export task, followed here until its archive can be downloaded.
  * Opened without a selection (a bookmark, another browser tab), it sends back to
@@ -68,13 +70,17 @@ const MESSAGE_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
  */
 export default function ExportSelectionPage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const [saved] = useState(readExploreSelection);
+    // Opened from a project page: the back button returns there, "Modify selection" still opens Explore.
+    const origin = readExportPageOrigin(location.state);
     const backToExplore = () => navigate(EXPLORE_PATH, { state: { restoreSelection: true } });
+    const back = origin ? () => navigate(origin.path) : backToExplore;
 
     return (
         <Container maxWidth="lg" sx={pageContainerSx}>
-            <Button startIcon={<ArrowBackIcon />} onClick={backToExplore} sx={{ ...pageBackButtonSx, fontWeight: "bold" }}>
-                Back to Explore data · Exportable selection
+            <Button startIcon={<ArrowBackIcon />} onClick={back} sx={{ ...pageBackButtonSx, fontWeight: "bold" }}>
+                {origin ? origin.label : "Back to Explore data · Exportable selection"}
             </Button>
             <Stack sx={pageHeaderSx}>
                 <Typography variant="h4" component="h1">Export selection</Typography>

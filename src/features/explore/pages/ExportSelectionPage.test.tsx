@@ -415,4 +415,26 @@ describe('ExportSelectionPage', () => {
         await user.click(screen.getByRole('button', { name: 'Modify selection' }));
         expect(screen.getByTestId('explore')).toHaveTextContent('/explore/exportable {"restoreSelection":true}');
     });
+
+    it('opened from a project page, goes back to the project, and still modifies the selection in Explore', async () => {
+        const user = userEvent.setup();
+        const fromProject = () => renderWithRouter(
+            <Routes>
+                <Route path="/explore/export" element={<ExportSelectionPage />} />
+                <Route path="/explore/:tabName?" element={<ExploreStandIn />} />
+                <Route path="/projects/:id/:tabName" element={<div data-testid="project">project page</div>} />
+            </Routes>,
+            { route: '/explore/export', state: { backTo: { path: '/projects/1/stats', label: 'Back to project' } } },
+        );
+
+        const first = fromProject();
+        expect(screen.queryByRole('button', { name: 'Back to Explore data · Exportable selection' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Back to project' }));
+        expect(screen.getByTestId('project')).toBeInTheDocument();
+        first.unmount();
+
+        fromProject();
+        await user.click(screen.getByRole('button', { name: 'Modify selection' }));
+        expect(screen.getByTestId('explore')).toHaveTextContent('/explore/exportable {"restoreSelection":true}');
+    });
 });

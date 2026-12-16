@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 
 import ProjectDetailsPage from './ProjectDetailsPage';
@@ -13,6 +13,8 @@ import { answerConfirmDialogs } from '@/test/helpers/confirm.helpers';
 import { makeProjectFixture, type ProjectFixtureOptions } from '@/test/helpers/project.fixtures';
 import { makeProjectStatsFixture } from '@/test/helpers/projectStats.fixtures';
 import type { ProjectRole } from '../utils/projectAccess';
+import { createEmptyDraft, toFilters } from '@/features/explore/utils/exploreFilters';
+import { readExploreSelection } from '@/features/explore/utils/exportSelection';
 
 /**
  * Log in with `role` on project 101 and mock its fetch (and the endpoints its
@@ -202,8 +204,42 @@ describe('ProjectDetailsPage (Functional)', () => {
         // Verify navigation occurred
         expect(await screen.findByText('Explore Page Mock')).toBeInTheDocument();
 
-        // Note: In a real test we might spy on the useNavigate hook, 
+        // Note: In a real test we might spy on the useNavigate hook,
         // but checking the rendered route mock is the React Testing Library way.
+    });
+
+    it('opens the export page on every sample of the project, with a way back to the tab left : ok', async () => {
+        window.sessionStorage.clear();
+        const user = userEvent.setup();
+        mockProjectFetch('user', { privacy_status: 'public' });
+        const ExportStandIn = () => {
+            const location = useLocation();
+            return <div data-testid="export-page">{JSON.stringify(location.state)}</div>;
+        };
+
+        renderWithRouter(
+            <Routes>
+                <Route path="/projects/:id/:tabName?" element={<ProjectDetailsPage />} />
+                <Route path="/explore/export" element={<ExportStandIn />} />
+            </Routes>,
+            { route: '/projects/101/metadata' }
+        );
+        await screen.findByRole('heading', { name: 'Test Project' });
+
+        await user.click(await screen.findByRole('button', { name: 'EXPORT' }));
+
+        expect(screen.getByTestId('export-page'))
+            .toHaveTextContent('{"backTo":{"path":"/projects/101/metadata","label":"Back to project"}}');
+        expect(readExploreSelection()?.filters).toEqual({ ...toFilters(createEmptyDraft()), project_ids: [101] });
+    });
+
+    it('offers no EXPORT to a user the project does not let export yet : ok', async () => {
+        mockProjectFetch('user', { privacy_status: 'visible' });
+        renderPage();
+
+        await screen.findByRole('heading', { name: 'Test Project' });
+        expect(screen.getByRole('button', { name: /EXPLORE/i })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'EXPORT' })).not.toBeInTheDocument();
     });
 
     // TC-I7: Delete hidden for a non-manager
