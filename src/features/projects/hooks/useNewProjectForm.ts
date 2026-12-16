@@ -384,7 +384,7 @@ export const useNewProjectForm = () => {
             showSnackbar("Project successfully created! Redirecting...", "success");
 
             redirectTimer.current = window.setTimeout(() => {
-                navigate(`/projects/${createdProject.project_id}/import`);
+                navigate(`/projects/${createdProject.project_id}/stats`);
             }, REDIRECT_DELAY_MS);
         } catch (error: unknown) {
             console.error("API Error during project creation:", error);

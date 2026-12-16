@@ -85,7 +85,7 @@ const ExportedProjectsField: React.FC<{ projects: TaskProject[] }> = ({ projects
                     <Chip
                         key={project.project_id}
                         component={RouterLink}
-                        to={`/projects/${project.project_id}/metadata`}
+                        to={`/projects/${project.project_id}/stats`}
                         clickable
                         color="primary"
                         variant="outlined"
@@ -542,7 +542,7 @@ export default function TaskDetailsPage() {
                                                                             <IconButton
                                                                                 size="small"
                                                                                 edge="end"
-                                                                                onClick={() => navigate(`/projects/${task.task_project_id}/metadata`)}
+                                                                                onClick={() => navigate(`/projects/${task.task_project_id}/stats`)}
                                                                                 aria-label="Open project"
                                                                             >
                                                                                 <OpenInNewIcon fontSize="small" />

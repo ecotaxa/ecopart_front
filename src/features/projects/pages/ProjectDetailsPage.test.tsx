@@ -72,7 +72,7 @@ describe('ProjectDetailsPage (Functional)', () => {
     });
 
     // TC-I2: Initial Render (Default Tab)
-    it('TC-I2: should render the header and default to the Metadata tab', async () => {
+    it('TC-I2: should render the header and default to the Stats tab', async () => {
         mockProjectFetch('user');
 
         renderWithRouter(
@@ -85,12 +85,10 @@ describe('ProjectDetailsPage (Functional)', () => {
         // Verify Header
         expect(await screen.findByRole('heading', { name: 'Test Project' })).toBeInTheDocument();
 
-        // Verify Default Tab is Metadata
-        const metadataTab = screen.getByRole('tab', { name: /METADATA/i });
-        expect(metadataTab).toHaveAttribute('aria-selected', 'true');
-
-        // Verify Metadata content is visible
-        expect(await screen.findByLabelText(/Project acronym/i)).toBeInTheDocument();
+        // A project opens on STATS, here the notice of a private project, not on METADATA
+        expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Project acronym/i)).not.toBeInTheDocument();
     }, 15000);
 
     // TC-I3: Tab Switching
@@ -402,20 +400,20 @@ describe('ProjectDetailsPage (Functional)', () => {
         expect(within(chip.parentElement as HTMLElement).getByTestId('InfoOutlinedIcon')).toBeInTheDocument();
     }, 15000);
 
-    // TC-I11: a deep link to a tab the user may not open falls back to METADATA
+    // TC-I11: a deep link to a tab the user may not open falls back to STATS
     it.each([
         ['the URL', '/projects/101/security', undefined],
         ['the URL', '/projects/101/data', undefined],
         ['the navigation state (legacy index)', '/projects/101', { activeTab: 3 }],
         ['the navigation state (slug)', '/projects/101', { activeTab: 'backup' }],
-    ] as const)('TC-I11: falls back to METADATA when %s targets a hidden tab', async (_source, route, state) => {
+    ] as const)('TC-I11: falls back to STATS when %s targets a hidden tab', async (_source, route, state) => {
         mockProjectFetch('user', { privacy_status: 'private' });
 
         renderPage(route, state);
 
         await screen.findByRole('heading', { name: 'Test Project' });
-        expect(screen.getByRole('tab', { name: /METADATA/i })).toHaveAttribute('aria-selected', 'true');
-        expect(await screen.findByLabelText(/Project acronym/i)).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
     }, 15000);
 
     // TC-I12: a user on a private project is told why the data is hidden and whom to ask

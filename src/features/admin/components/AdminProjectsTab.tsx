@@ -326,7 +326,7 @@ export default function AdminProjectsTab() {
                         rows={projects}
                         columns={serverColumns(columns)}
                         getRowId={(row) => row.project_id}
-                        onRowClick={(params) => navigate(`/projects/${params.row.project_id}/metadata`)}
+                        onRowClick={(params) => navigate(`/projects/${params.row.project_id}/stats`)}
                         checkboxSelection
                         disableRowSelectionExcludeModel
                         disableRowSelectionOnClick
