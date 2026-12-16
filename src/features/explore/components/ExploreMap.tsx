@@ -2,6 +2,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { Box, ButtonBase, Link, Stack, Typography, useTheme } from "@mui/material";
 
 import { useAuthStore } from "@/features/auth";
+import { dataColors } from "@/theme";
 import { PolarMap, type MapPoint, type MarkerShape } from "@/shared/components/map";
 import type { ExploreMapSample, GeoBounds, PrivacyStatus } from "../types/explore.types";
 import { PRIVACY_LABELS } from "../utils/exploreFilters";
@@ -21,19 +22,8 @@ const FAMILY_LABELS: Record<InstrumentFamily, string> = { UVP5: "UVP5", UVP6: "U
 /** An entry of the legend, which hides or shows its samples when clicked. */
 type LegendKey = InstrumentFamily | PrivacyStatus | "mine";
 
-/**
- * Marker colour of each data status: the hues of the theme's error, warning, info and success
- * colours, stepped again for the map. The theme's yellow had a 1.6:1 contrast on the sea and its
- * blue and green were too close to tell apart. These four were checked on the map's sea, every
- * pair at once: a colour difference of at least 20 with normal vision and 10 under simulated
- * colour blindness. The amber stays under 3:1 on the sea: the legend and the popup name the status.
- */
-const STATUS_COLORS: Record<PrivacyStatus, string> = {
-    private: "#bf3a2b",
-    visible: "#d89000",
-    public: "#2f6fd6",
-    open: "#14a37f",
-};
+/** Marker colour of each data status, defined in the theme (`dataColors.privacyStatus`). */
+const STATUS_COLORS: Record<PrivacyStatus, string> = dataColors.privacyStatus;
 
 export interface ExploreMapProps {
     samples: ExploreMapSample[];

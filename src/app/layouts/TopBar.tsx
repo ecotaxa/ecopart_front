@@ -75,8 +75,9 @@ export default function TopBar() {
                         // White variant of the logo (transparent background) so
                         // it reads on the teal gradient header. The default
                         // dark-on-white logo is kept for light surfaces
-                        // (auth pages, EcoTaxa login form).
-                        src="/logo_ecopart_white.png"
+                        // (auth pages, EcoTaxa login form). SVG: the 140 px wide PNG
+                        // was blurred once stretched to the header height.
+                        src="/logo_ecopart_white.svg"
                         alt="EcoPart"
                         sx={{
                             height: "100%",

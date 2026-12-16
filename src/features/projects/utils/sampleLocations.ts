@@ -1,8 +1,11 @@
 import type { MapLocation } from "@/shared/components/map";
+import { ecotaxaColors } from "@/theme";
 import type { SampleData } from "../api/projects.api";
 
-export const METADATA_LOCATION_COLOR = "#e91e63";
-export const CTD_LOCATION_COLOR = "#ff9800";
+// The markers of the project map (STATS tab): a teal pin (primary) on the metadata position,
+// a dark cross (text.primary) on the CTD one, so that both maps read the same.
+export const METADATA_LOCATION_COLOR = ecotaxaColors.secondblue[600];
+export const CTD_LOCATION_COLOR = ecotaxaColors.stone[800];
 
 export const hasCoordinates = (latitude?: number | null, longitude?: number | null) =>
     latitude != null && longitude != null;
@@ -28,6 +31,7 @@ export const buildSampleMapLocations = (
             latitude: sample.ctd_latitude as number,
             longitude: sample.ctd_longitude as number,
             color: CTD_LOCATION_COLOR,
+            shape: "cross",
         });
     }
     return locations;

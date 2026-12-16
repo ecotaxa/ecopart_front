@@ -103,6 +103,42 @@ export const ecotaxaColors = {
 const { mainblue, secondblue, stone, success, danger, warning, info } =
     ecotaxaColors;
 
+/**
+ * Colours of the data, kept apart from the interface ones: teal marks what can be clicked,
+ * these mark what is measured. Charts and maps take their colours from here so that a new
+ * graph reuses them instead of picking its own.
+ */
+export const dataColors = {
+    /**
+     * Chart series and categorical slices: the `mainblue` scale of the QC import profile charts,
+     * ordered for the most contrast between neighbouring series. Cycled past the last one.
+     */
+    series: [
+        mainblue[500],
+        mainblue[800],
+        mainblue[400],
+        mainblue[600],
+        mainblue[300],
+        mainblue[700],
+        mainblue[200],
+        mainblue[900],
+    ],
+    /**
+     * Map marker of each project privacy status: the hues of the error, warning, info and success
+     * colours, stepped again for the map. The theme's yellow had a 1.6:1 contrast on the sea and
+     * its blue and green were too close to tell apart. These four were checked on the map's sea,
+     * every pair at once: a colour difference of at least 20 with normal vision and 10 under
+     * simulated colour blindness. The amber stays under 3:1 on the sea: the legend and the popup
+     * name the status.
+     */
+    privacyStatus: {
+        private: "#bf3a2b",
+        visible: "#d89000",
+        public: "#2f6fd6",
+        open: "#14a37f",
+    },
+} as const;
+
 export const palette: PaletteOptions = {
     mode: "light",
     // EcoPart is a sibling of EcoTaxa: it shares the exact same design system
