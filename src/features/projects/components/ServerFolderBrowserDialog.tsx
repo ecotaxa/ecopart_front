@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
     Box, Button, Dialog, DialogTitle, DialogContent, DialogActions, List,
     ListItemButton, ListItemText, CircularProgress, Typography, Alert,
@@ -12,6 +12,16 @@ import ExpandMore from "@mui/icons-material/ExpandMore";
 
 import { getImportFolders } from "../api/projects.api";
 
+// The server answers with "/" separators ("\\" is tolerated); a path typed by hand may carry a
+// leading or trailing separator, or spaces the API trims anyway.
+const normalizePath = (folderPath: string): string =>
+    folderPath.trim().split(/[/\\]/).filter(Boolean).join("/");
+
+const isStrictAncestor = (ancestorPath: string, folderPath: string): boolean => {
+    const ancestor = normalizePath(ancestorPath);
+    return ancestor !== "" && normalizePath(folderPath).startsWith(`${ancestor}/`);
+};
+
 // --- RECURSIVE TREE COMPONENT ---
 interface FolderTreeItemProps {
     nodePath: string;
@@ -21,38 +31,46 @@ interface FolderTreeItemProps {
 }
 
 const FolderTreeItem: React.FC<FolderTreeItemProps> = ({ nodePath, nodeName, selectedPath, onSelect }) => {
-    const [open, setOpen] = useState(false);
-    const [children, setChildren] = useState<string[]>([]);
-    const [hasFetched, setHasFetched] = useState(false);
-    const [loadingChildren, setLoadingChildren] = useState(false);
+    // A folder above the selected one mounts unfolded: the dialog opens on the path already in the
+    // field, one level loaded after the other, instead of at the import root.
+    const [open, setOpen] = useState(() => isStrictAncestor(nodePath, selectedPath));
+    const [children, setChildren] = useState<string[] | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [revealedAtMount] = useState(() => normalizePath(nodePath) === normalizePath(selectedPath));
+    const rowRef = useRef<HTMLDivElement>(null);
 
-    const isSelected = selectedPath === nodePath;
+    const isSelected = normalizePath(selectedPath) === normalizePath(nodePath);
+    const loadingChildren = open && children === null && error === null;
 
-    const handleToggleAndSelect = async () => {
-        onSelect(nodePath);
-        const willBeOpen = !open;
-        setOpen(willBeOpen);
-
-        if (willBeOpen && !hasFetched) {
-            setLoadingChildren(true);
-            setError(null);
-            try {
-                const data = await getImportFolders(nodePath);
-                setChildren(data || []);
-                setHasFetched(true);
-            } catch (err) {
+    useEffect(() => {
+        if (!loadingChildren) return;
+        // Folded or unmounted before the answer: the answer is dropped and asked again on reopening.
+        let cancelled = false;
+        getImportFolders(nodePath)
+            .then((data) => { if (!cancelled) setChildren(data || []); })
+            .catch((err) => {
+                if (cancelled) return;
                 console.error("Failed to load subfolders for", nodePath, err);
                 setError("Failed to load contents");
-            } finally {
-                setLoadingChildren(false);
-            }
-        }
+            });
+        return () => { cancelled = true; };
+    }, [loadingChildren, nodePath]);
+
+    useEffect(() => {
+        if (revealedAtMount) rowRef.current?.scrollIntoView({ block: "center" });
+    }, [revealedAtMount]);
+
+    const handleToggleAndSelect = () => {
+        onSelect(nodePath);
+        // Reopening a folder whose content failed to load asks the server again.
+        if (!open) setError(null);
+        setOpen(!open);
     };
 
     return (
         <>
             <ListItemButton
+                ref={rowRef}
                 onClick={handleToggleAndSelect}
                 selected={isSelected}
                 sx={{
@@ -82,10 +100,10 @@ const FolderTreeItem: React.FC<FolderTreeItemProps> = ({ nodePath, nodeName, sel
             <Collapse in={open} timeout="auto" unmountOnExit>
                 <List component="div" disablePadding sx={{ pl: 3, borderLeft: '1px dashed #e0e0e0', ml: 2 }}>
                     {error && <Typography variant="caption" color="error" sx={{ pl: 2 }}>{error}</Typography>}
-                    {hasFetched && !loadingChildren && children.length === 0 && !error && (
+                    {children !== null && children.length === 0 && !error && (
                         <Typography variant="caption" color="text.secondary" sx={{ pl: 2 }}>(Empty folder)</Typography>
                     )}
-                    {children.map((childPath) => {
+                    {(children ?? []).map((childPath) => {
                         const isFullPath = childPath.includes('/') || childPath.includes('\\');
                         const separator = nodePath.includes('\\') ? '\\' : '/';
                         const childFullPath = isFullPath ? childPath : `${nodePath}${separator}${childPath}`;
@@ -115,36 +133,28 @@ interface ServerFolderBrowserDialogProps {
     onConfirm: (selectedPath: string) => void;
 }
 
-export const ServerFolderBrowserDialog: React.FC<ServerFolderBrowserDialogProps> = ({
-    open,
-    initialPath,
-    onClose,
-    onConfirm
-}) => {
-    const [rootFolders, setRootFolders] = useState<string[]>([]);
-    const [loadingRoots, setLoadingRoots] = useState(false);
+type FolderBrowserContentProps = Omit<ServerFolderBrowserDialogProps, "open">;
+
+// Mounted at each opening (the Dialog unmounts its content once closed), so the selection starts
+// from the path in the field and the tree unfolds down to it from a fresh root listing.
+const FolderBrowserContent: React.FC<FolderBrowserContentProps> = ({ initialPath, onClose, onConfirm }) => {
+    const [rootFolders, setRootFolders] = useState<string[] | null>(null);
     const [apiError, setApiError] = useState<string | null>(null);
-    const [selectedPath, setSelectedPath] = useState<string>("");
+    const [selectedPath, setSelectedPath] = useState<string>(initialPath);
+
+    const loadingRoots = rootFolders === null && apiError === null;
 
     useEffect(() => {
-        if (open) {
-            setSelectedPath(initialPath);
-            const fetchRoots = async () => {
-                setLoadingRoots(true);
-                setApiError(null);
-                try {
-                    const data = await getImportFolders();
-                    setRootFolders(data || []);
-                } catch (err) {
-                    console.error(err);
-                    setApiError("Failed to fetch folder list from server.");
-                } finally {
-                    setLoadingRoots(false);
-                }
-            };
-            fetchRoots();
-        }
-    }, [open, initialPath]);
+        let cancelled = false;
+        getImportFolders()
+            .then((data) => { if (!cancelled) setRootFolders(data || []); })
+            .catch((err) => {
+                if (cancelled) return;
+                console.error(err);
+                setApiError("Failed to fetch folder list from server.");
+            });
+        return () => { cancelled = true; };
+    }, []);
 
     const handleConfirm = () => {
         onConfirm(selectedPath);
@@ -152,13 +162,7 @@ export const ServerFolderBrowserDialog: React.FC<ServerFolderBrowserDialogProps>
     };
 
     return (
-        <Dialog
-            open={open}
-            onClose={onClose}
-            aria-labelledby="server-folder-dialog-title"
-            fullWidth
-            maxWidth="md"
-        >
+        <>
             <DialogTitle id="server-folder-dialog-title">
                 Select Server Import Folder
             </DialogTitle>
@@ -169,13 +173,13 @@ export const ServerFolderBrowserDialog: React.FC<ServerFolderBrowserDialogProps>
                     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
                         <CircularProgress />
                     </Box>
-                ) : rootFolders.length === 0 && !apiError ? (
+                ) : rootFolders?.length === 0 ? (
                     <Typography color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>
                         No folders found on the server.
                     </Typography>
                 ) : (
                     <List sx={{ pt: 0 }}>
-                        {rootFolders.map((folderPath) => {
+                        {(rootFolders ?? []).map((folderPath) => {
                             const folderName = folderPath.split(/[/\\]/).pop() || folderPath;
                             return (
                                 <FolderTreeItem
@@ -193,6 +197,23 @@ export const ServerFolderBrowserDialog: React.FC<ServerFolderBrowserDialogProps>
                     SELECT
                 </Button>
             </DialogActions>
-        </Dialog>
+        </>
     );
 };
+
+export const ServerFolderBrowserDialog: React.FC<ServerFolderBrowserDialogProps> = ({
+    open,
+    initialPath,
+    onClose,
+    onConfirm
+}) => (
+    <Dialog
+        open={open}
+        onClose={onClose}
+        aria-labelledby="server-folder-dialog-title"
+        fullWidth
+        maxWidth="md"
+    >
+        <FolderBrowserContent initialPath={initialPath} onClose={onClose} onConfirm={onConfirm} />
+    </Dialog>
+);
