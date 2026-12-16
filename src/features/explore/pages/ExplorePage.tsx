@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router-dom";
 import {
-    Alert, Box, Button, Container, Divider, LinearProgress, Stack, Tab, Tabs, Tooltip, Typography,
+    Alert, Box, Button, Divider, LinearProgress, Stack, Tab, Tabs, Tooltip, Typography,
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import InsertChartIcon from "@mui/icons-material/InsertChart";
@@ -10,7 +10,8 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 
 import { useAuthStore } from "@/features/auth";
 import SectionCard from "@/shared/components/SectionCard";
-import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 import ExploreFiltersPanel from "../components/ExploreFiltersPanel";
 import ExploreMap from "../components/ExploreMap";
 import SelectionCounters from "../components/SelectionCounters";
@@ -205,8 +206,7 @@ export default function ExplorePage() {
             : null;
 
     return (
-        // The width of the Projects page.
-        <Container maxWidth="lg" sx={pageContainerSx}>
+        <AppPageContainer>
             <Stack sx={{ ...pageHeaderSx, alignItems: "center" }}>
                 <Typography variant="h4" component="h1">Explore data</Typography>
             </Stack>
@@ -360,6 +360,6 @@ export default function ExplorePage() {
                     )}
                 </Grid>
             </Grid>
-        </Container>
+        </AppPageContainer>
     );
 }

@@ -22,7 +22,8 @@ import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { useAuthStore } from "@/features/auth";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
 import { ApiError } from "@/shared/api/http";
-import { pageBackButtonSx, pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageBackButtonSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 import { useTaskLogRetentionDays } from "../hooks/useTaskLogRetentionDays";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -379,7 +380,7 @@ export default function TaskDetailsPage() {
     const logRetentionText = task !== null ? logRetentionMessage(task, serverRetentionDays) : null;
 
     return (
-        <Container maxWidth="lg" sx={pageContainerSx}>
+        <AppPageContainer>
             {/* BACK NAVIGATION ACTION */}
             <Button
                 startIcon={<ArrowBackIcon />}
@@ -671,6 +672,6 @@ export default function TaskDetailsPage() {
                     </Box>
                 )
             )}
-        </Container>
+        </AppPageContainer>
     );
 }

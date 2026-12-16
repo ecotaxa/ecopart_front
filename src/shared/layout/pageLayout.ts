@@ -28,11 +28,24 @@ export const fullHeightBelowAppBarSx = {
     [compactScreen]: { minHeight: `calc(100vh - ${COMPACT_APP_BAR_HEIGHT}px)` },
 };
 
+/** Screens wider than `compactScreen` (16" laptops at 100 %, desktop monitors). */
+export const wideScreen = "@media (min-width: 1600px)";
+
 /**
  * Spacing of the header shared by every page (container top, back button, title block, tab bar),
- * tightened on compact screens. Spread into the page's own `sx`: `sx={{ ...pageContainerSx, maxWidth: … }}`.
+ * tightened on compact screens. Application pages get it through `AppPageContainer`; spread it into
+ * the `sx` of the few other containers (account forms, error states).
  */
 export const pageContainerSx = { mt: 4, mb: 8, [compactScreen]: { mt: 0, mb: 4 } };
+
+/**
+ * Maximum width of every application page on wide screens. Below them the pages use MUI's `lg`
+ * (1200 px); kept at 1200 on a 1920 monitor, the task and Explore tables scrolled sideways next to
+ * 380 px of empty margin on each side.
+ */
+export const WIDE_APP_PAGE_MAX_WIDTH = 1536;
+
+export const appPageContainerSx = { ...pageContainerSx, [wideScreen]: { maxWidth: WIDE_APP_PAGE_MAX_WIDTH } };
 
 /** The "Back to …" button above the page title. */
 export const pageBackButtonSx = { mb: 2, [compactScreen]: { mb: 0.5 } };
