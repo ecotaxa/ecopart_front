@@ -138,3 +138,21 @@ export async function getOrganisations(): Promise<string[]> {
         .map((org) => org?.organisation_name)
         .filter((name): name is string => Boolean(name));
 }
+
+/** An organisation found in ROR, suggested by the organisation fields. */
+export interface RorSuggestion {
+    ror_id: string;
+    name: string;
+}
+
+/** Shortest text searched in ROR (the backend refuses less). */
+export const ROR_SUGGESTION_MIN_LENGTH = 3;
+
+/**
+ * ROR organisations matching the text typed in an organisation field, the exact name first.
+ * No login needed (the sign-up form uses it). Saving the ROR name gives the organisation its ROR id.
+ * Endpoint: GET /users/organisations/ror?name=
+ */
+export async function suggestRorOrganisations(name: string): Promise<RorSuggestion[]> {
+    return http<RorSuggestion[]>(`/users/organisations/ror?${new URLSearchParams({ name }).toString()}`);
+}

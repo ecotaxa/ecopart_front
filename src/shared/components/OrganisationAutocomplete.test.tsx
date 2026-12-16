@@ -53,4 +53,46 @@ describe('OrganisationAutocomplete', () => {
 
         expect(input).toHaveValue('IMEV');
     });
+
+    it('TC-ORG3: no known organisation contains the text: ROR is searched and its name can be picked', async () => {
+        const searched: string[] = [];
+        server.use(http.get('*/users/organisations/ror', ({ request }) => {
+            searched.push(new URL(request.url).searchParams.get('name') ?? '');
+            return HttpResponse.json([
+                { ror_id: '05r5y6641', name: 'Laboratoire d’Océanographie de Villefranche' },
+                { ror_id: '05jpad840', name: 'Institut de la Mer de Villefranche' },
+            ]);
+        }));
+        const user = userEvent.setup();
+        renderWithRouter(<Harness />);
+        const input = screen.getByRole('combobox', { name: /Organisation/i });
+
+        await user.type(input, 'villefranche');
+
+        expect(await screen.findByText('Found in ROR')).toBeInTheDocument();
+        expect(await listedOptions()).toEqual(['Laboratoire d’Océanographie de Villefranche', 'Institut de la Mer de Villefranche']);
+        // Once, for the text typed when the typing paused.
+        expect(searched).toEqual(['villefranche']);
+
+        await user.click(screen.getByRole('option', { name: 'Institut de la Mer de Villefranche' }));
+        expect(input).toHaveValue('Institut de la Mer de Villefranche');
+    });
+
+    it('TC-ORG4: a known organisation contains the text: ROR is not searched', async () => {
+        let rorCalls = 0;
+        server.use(http.get('*/users/organisations/ror', () => {
+            rorCalls++;
+            return HttpResponse.json([]);
+        }));
+        const user = userEvent.setup();
+        renderWithRouter(<Harness />);
+        const input = screen.getByRole('combobox', { name: /Organisation/i });
+
+        await user.type(input, 'sorbonne');
+        expect(await listedOptions()).toEqual(['Sorbonne Université']);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+
+        expect(rorCalls).toBe(0);
+        expect(screen.queryByText('Found in ROR')).not.toBeInTheDocument();
+    });
 });
