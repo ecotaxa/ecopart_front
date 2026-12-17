@@ -355,6 +355,7 @@ export const useNewProjectForm = () => {
                 enable_descent_filter: values.importSettings.enableDescentFilter,
                 filtered_project: values.importSettings.filteredProject,
                 time_duration_check: values.importSettings.timeDurationCheck,
+                ctd_check: values.importSettings.ctdCheck,
 
                 privacy_duration: parsePositiveInt(values.privacy.privateMonths),
                 visible_duration: parsePositiveInt(values.privacy.visibleMonths),
