@@ -5,6 +5,7 @@ import { server } from "./msw/server";
 import { queryClient } from "@/shared/api/queryClient";
 import { resetMockAuth } from "./msw/handlers"; // Import the reset function
 import { resetConfirmDialogs } from "./helpers/confirm.helpers";
+import { resetLandTiles } from "@/shared/components/map/landTiles";
 
 // The MUI DataGrid-heavy suites are CPU-intensive; when several run in parallel
 // the default 1000ms async-query timeout can lapse before a slow render settles,
@@ -67,6 +68,7 @@ afterEach(() => {
     resetMockAuth(); // Reset the fake server login state
     resetConfirmDialogs(); // Drop auto-answered confirm dialogs and any left open
     queryClient.clear(); // The app-wide query cache (used by getProjectById) must not leak between tests
+    resetLandTiles(); // The land tiles the maps loaded (module cache shared by every map)
     cleanup();
 });
 

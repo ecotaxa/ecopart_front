@@ -15,6 +15,10 @@ import { ecotaxaColors } from "@/theme";
 import { useElementSize } from "@/shared/hooks/useElementSize";
 import PopupLinks from "../PopupLinks";
 import type { GeoBox, Hemisphere, MapPoint, MapProjection, MarkerShape, MarkerStyle, PolarMapProps } from "./types";
+import {
+    LAND_DETAIL_MIN_PX_PER_KM, MAX_VIEW_CELLS, coarserLevels, levelFor, loadCells, loadLandTilesManifest, rangeSize,
+    rangesOutline, rangesPaths, viewRanges, type CellRange, type LandTileLevel, type LandTilesManifest,
+} from "./landTiles";
 
 const MIN_ZOOM = 0.6;
 /**
@@ -60,6 +64,19 @@ const FAR_LATITUDE_LIMIT = CLIP_ANGLE - 90;
 const MERCATOR_LATITUDE_LIMIT = 85.05;
 /** Height / width of a map given a `maxHeight`: a wide map gets taller, so it shows more latitudes. */
 const GROWING_HEIGHT_RATIO = 0.5;
+/** The OpenStreetMap coast is asked for once the view has stayed still this long (ms). */
+const LAND_DETAIL_DELAY_MS = 150;
+
+/** The OpenStreetMap coast drawn over part of the world (see landTiles.ts). */
+interface LandDetail {
+    level: LandTileLevel;
+    rangesKey: string;
+    projection: GeoProjection;
+    fill: string;
+    coast: string;
+    /** Where the tiles are drawn: the 1:50m land is cut away there. */
+    outline: string;
+}
 
 interface View {
     k: number;
@@ -372,6 +389,12 @@ function paintedMarkerAt(markers: ScreenMarker[], x: number, y: number): ScreenM
     return closest;
 }
 
+/** A rectangle far around the world in the projection's coordinates, for a clip path cut by holes. */
+const farRect = (projection: GeoProjection) => {
+    const far = 10 * Math.PI * projection.scale();
+    return `M${-far},${-far}H${far}V${far}H${-far}Z`;
+};
+
 const formatLatitude = (latitude: number) => `${Math.abs(latitude)}°${latitude > 0 ? "N" : latitude < 0 ? "S" : ""}`;
 
 /** Natural Earth land (1:50m), bundled: no tile server is involved. */
@@ -445,6 +468,10 @@ export default function PolarMap({
     const [draftBox, setDraftBox] = useState<GeoBox | null>(null);
     const [showZoomHint, setShowZoomHint] = useState(false);
     const gesture = useRef<Gesture | null>(null);
+    const [landManifest, setLandManifest] = useState<LandTilesManifest | null>(null);
+    const [landDetail, setLandDetail] = useState<LandDetail | null>(null);
+    const landDetailRef = useRef<LandDetail | null>(null);
+    const landRequest = useRef(0);
 
     const projection = useMemo(() => buildProjection(kind, hemisphere, width, height), [kind, hemisphere, width, height]);
 
@@ -559,6 +586,63 @@ export default function PolarMap({
     const pxPerKm = (view.k * projection.scale() / EARTH_RADIUS_KM)
         / (kind === "mercator" ? Math.cos(centerLatitude * Math.PI / 180) : 1);
     const scale = scaleBar(pxPerKm);
+
+    // Zoomed in, the OpenStreetMap coast replaces the 1:50m one around the view. Its levels are
+    // asked for once the map is first zoomed that far (a server without the tiles answers 404).
+    const wantsLandDetail = pxPerKm >= LAND_DETAIL_MIN_PX_PER_KM;
+    useEffect(() => {
+        if (!wantsLandDetail || landManifest) return;
+        let cancelled = false;
+        void loadLandTilesManifest().then((manifest) => { if (!cancelled) setLandManifest(manifest); });
+        return () => { cancelled = true; };
+    }, [wantsLandDetail, landManifest]);
+
+    const landLevel = landManifest ? levelFor(landManifest, pxPerKm) : null;
+    useEffect(() => { landDetailRef.current = landDetail; }, [landDetail]);
+    useEffect(() => {
+        const request = ++landRequest.current;
+        if (!landManifest || !landLevel || width === 0) return;
+        const timer = setTimeout(() => {
+            const screenToGeo = (x: number, y: number): [number, number] | null => {
+                const px = (x - centerX - view.x) / view.k;
+                const py = (y - centerY - view.y) / view.k;
+                const wrapped = kind === "mercator" ? ((((px + worldWidth / 2) % worldWidth) + worldWidth) % worldWidth) - worldWidth / 2 : px;
+                return projection.invert?.([wrapped, py]) ?? null;
+            };
+            const poleOnScreen = (pole: 1 | -1, margin: number) => {
+                if (kind !== "polar") return false;
+                const xy = projection([0, 90 * pole]);
+                if (!xy) return false;
+                const [sx, sy] = [centerX + view.x + view.k * xy[0], centerY + view.y + view.k * xy[1]];
+                return sx >= -margin * width && sx <= (1 + margin) * width && sy >= -margin * height && sy <= (1 + margin) * height;
+            };
+            // Around a pole a view spans every longitude: a coarser level then keeps the cells few.
+            let chosen: { level: LandTileLevel; ranges: CellRange[] } | null = null;
+            for (const level of coarserLevels(landManifest, landLevel)) {
+                const ranges = viewRanges(level, width, height, screenToGeo, poleOnScreen);
+                if (ranges.reduce((sum, range) => sum + rangeSize(range), 0) <= MAX_VIEW_CELLS) {
+                    chosen = { level, ranges };
+                    break;
+                }
+            }
+            if (!chosen || chosen.ranges.length === 0) return;
+            const { level, ranges } = chosen;
+            const rangesKey = `${level.level}:${JSON.stringify(ranges)}`;
+            const drawn = landDetailRef.current;
+            if (drawn && drawn.rangesKey === rangesKey && drawn.projection === projection) return;
+            loadCells(landManifest, level, ranges)
+                .then(() => {
+                    if (request !== landRequest.current) return;
+                    const { fill, coast } = rangesPaths(projection, kind, landManifest, level, ranges);
+                    setLandDetail({ level, rangesKey, projection, fill, coast, outline: rangesOutline(projection, level, ranges) });
+                })
+                // What is drawn stays; the next move of the map asks again.
+                .catch(() => undefined);
+        }, LAND_DETAIL_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [landManifest, landLevel, view, projection, kind, width, height, centerX, centerY, worldWidth]);
+    // Drawn only zoomed in, with the projection it was made for: after a resize or a switch of view, the next one comes.
+    const shownLandDetail = landLevel && landDetail?.projection === projection ? landDetail : null;
 
     const zoomBy = (factor: number, anchorX = centerX, anchorY = centerY) => setView((prev) => {
         const k = clamp(prev.k * factor, minZoom(kind, width, height), maxZoom(projection));
@@ -745,10 +829,41 @@ export default function PolarMap({
                     onPointerCancel={() => { gesture.current = null; setDraftBox(null); }}
                 >
                     <defs>
+                        {shownLandDetail && (
+                            <>
+                                {/* Everything but the cells of the OpenStreetMap coast, and the Earth's outline. */}
+                                <clipPath id={`${worldId}-outside-detail`} clipPathUnits="userSpaceOnUse">
+                                    <path d={`${farRect(projection)}${shownLandDetail.outline}`} clipRule="evenodd" />
+                                </clipPath>
+                                <clipPath id={`${worldId}-sphere`} clipPathUnits="userSpaceOnUse">
+                                    <path d={spherePath} />
+                                </clipPath>
+                            </>
+                        )}
                         <g id={worldId}>
                             <path d={spherePath} fill={colors.ocean} stroke={colors.graticule} strokeWidth={1} vectorEffect="non-scaling-stroke" />
                             <path d={graticulePath} fill="none" stroke={colors.graticule} strokeOpacity={0.5} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
-                            <path d={landPath} fill={colors.land} stroke={colors.coast} strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
+                            <path
+                                d={landPath}
+                                fill={colors.land}
+                                stroke={colors.coast}
+                                strokeWidth={0.7}
+                                vectorEffect="non-scaling-stroke"
+                                clipPath={shownLandDetail ? `url(#${worldId}-outside-detail)` : undefined}
+                            />
+                            {shownLandDetail && (
+                                <g clipPath={`url(#${worldId}-sphere)`} data-testid="map-land-detail" data-level={shownLandDetail.level.level}>
+                                    <path d={shownLandDetail.fill} fill={colors.land} fillRule="nonzero" />
+                                    <path
+                                        d={shownLandDetail.coast}
+                                        fill="none"
+                                        stroke={colors.coast}
+                                        strokeWidth={0.7}
+                                        strokeLinejoin="round"
+                                        vectorEffect="non-scaling-stroke"
+                                    />
+                                </g>
+                            )}
                             {boxPath && (
                                 <path
                                     d={boxPath}
@@ -986,6 +1101,20 @@ export default function PolarMap({
                     sx={{ position: "absolute", bottom: 4, right: 8, fontSize: 10, color: "text.secondary", pointerEvents: "none" }}
                 >
                     Natural Earth
+                    {shownLandDetail && landManifest && (
+                        <>
+                            {" · "}
+                            <Link
+                                href="https://www.openstreetmap.org/copyright"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                color="inherit"
+                                sx={{ pointerEvents: "auto" }}
+                            >
+                                {landManifest.attribution}
+                            </Link>
+                        </>
+                    )}
                 </Typography>
             </Box>
             {legend}
