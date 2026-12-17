@@ -275,6 +275,9 @@ export const handlers = [
 
     // --- MOCK EXPLORE (/explore/*) ---
     ...createExploreHandlers(),
+
+    // --- MOCK LAND TILES (default: not installed, the maps keep the 1:50m coast at every zoom) ---
+    http.get('*/map/land', () => HttpResponse.json({ errors: ['Land tiles are not installed'] }, { status: 404 })),
 ];
 
 /**

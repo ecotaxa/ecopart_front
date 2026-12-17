@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { http, HttpResponse } from 'msw';
+
+import { server } from '@/test/msw/server';
 
 import PolarMap from './PolarMap';
 import type { MapPoint } from './types';
@@ -335,6 +338,72 @@ describe('PolarMap', () => {
 
             click(20, MAP_HEIGHT - 20);
             expect(screen.queryByText('Sample 0')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('OpenStreetMap coast', () => {
+        const manifest = {
+            version: 'v1',
+            quantization: 16384,
+            levels: [
+                { level: 0, cell_deg: 4, tolerance_m: 400, seam_step: 4096 },
+                { level: 1, cell_deg: 1, tolerance_m: 50, seam_step: 16384 },
+            ],
+            attribution: '© OpenStreetMap contributors',
+        };
+
+        beforeEach(() => {
+            vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('draws the OpenStreetMap coast once zoomed in, and credits it', async () => {
+            const user = userEvent.setup();
+            const asked: string[] = [];
+            server.use(
+                http.get('*/map/land', () => HttpResponse.json(manifest)),
+                http.get('*/map/land/:level', ({ params, request }) => {
+                    asked.push(`${params.level as string}${new URL(request.url).search}`);
+                    const query = new URL(request.url).searchParams;
+                    return HttpResponse.json({ level: Number(params.level), cells: [[Number(query.get('x_min')), Number(query.get('y_min')), 1]] });
+                }),
+            );
+            render(<PolarMap points={[point('vlfr', 43.685, 7.316)]} />);
+            // Framed on 20° around the point: the 1:50m coast is enough there.
+            expect(screen.queryByTestId('map-land-detail')).not.toBeInTheDocument();
+            expect(screen.queryByRole('link', { name: '© OpenStreetMap contributors' })).not.toBeInTheDocument();
+
+            // From 0.15 to 0.6 px per km.
+            for (let step = 0; step < 3; step++) await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+
+            const detail = await screen.findByTestId('map-land-detail');
+            expect(detail).toHaveAttribute('data-level', '0');
+            expect(asked[0]).toMatch(/^0\?x_min=\d+&x_max=\d+&y_min=\d+&y_max=\d+&v=v1$/);
+            expect(screen.getByRole('link', { name: '© OpenStreetMap contributors' })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+
+            // Past 5 px per km, the 400 m of the first level would show: the next one is drawn.
+            for (let step = 0; step < 5; step++) await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+            await waitFor(() => expect(screen.getByTestId('map-land-detail')).toHaveAttribute('data-level', '1'));
+        });
+
+        it('keeps the 1:50m coast at every zoom on a server without the tiles', async () => {
+            const user = userEvent.setup();
+            let askedManifest = false;
+            server.use(http.get('*/map/land', () => {
+                askedManifest = true;
+                return HttpResponse.json({ errors: ['Land tiles are not installed'] }, { status: 404 });
+            }));
+            render(<PolarMap points={[point('vlfr', 43.685, 7.316)]} />);
+
+            for (let step = 0; step < 5; step++) await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+            await waitFor(() => expect(askedManifest).toBe(true));
+            await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+            expect(screen.queryByTestId('map-land-detail')).not.toBeInTheDocument();
+            expect(screen.getByText('Natural Earth')).toBeInTheDocument();
         });
     });
 });

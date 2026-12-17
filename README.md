@@ -250,7 +250,7 @@ shared/
 │  ├─ countColumn.tsx    # numeric count columns of the grids
 │  ├─ PrivacyStatusInfo.tsx  # the ⓘ defining the four privacy statuses
 │  ├─ PopupLinks.tsx     # sample / project links of the map and graph popups
-│  ├─ SectionCard.tsx, InfoTooltip.tsx, StatCard.tsx, PasswordInput.tsx, map/ (PolarMap), …
+│  ├─ SectionCard.tsx, InfoTooltip.tsx, StatCard.tsx, PasswordInput.tsx, map/ (PolarMap; landTiles: the OpenStreetMap coast once zoomed in, GET /map/land), …
 ├─ confirm/
 │  └─ confirm.store.ts   # confirmDialog(options): Promise<boolean>
 ├─ hooks/
