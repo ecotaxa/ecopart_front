@@ -84,7 +84,7 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                         <StatWarning
                             label={`Missing ${pluralize(map.nb_samples_without_ctd, "CTD file")}`}
                             to={`/projects/${projectId}/import`}
-                            hint="Samples without an imported CTD file: import them from the IMPORT tab."
+                            hint="Samples without an imported CTD file: import them from the IMPORT tab, or disable the CTD check in the METADATA tab for a project without CTD."
                         />
                     )}
                     {map.nb_coordinates_mismatches > 0 && (

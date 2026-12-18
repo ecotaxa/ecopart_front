@@ -38,6 +38,8 @@ export interface NewProjectFormValues {
         filteredProject: boolean;
         /** Warn in the STATS tab when the samples span more than a year; off for a long project. */
         timeDurationCheck: boolean;
+        /** Warn in the STATS tab about the samples without a CTD file; off for a project without CTD. */
+        ctdCheck: boolean;
     };
 
     ecoTaxa: {
