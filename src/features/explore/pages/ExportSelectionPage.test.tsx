@@ -396,6 +396,16 @@ describe('ExportSelectionPage', () => {
         expect(screen.queryByRole('button', { name: 'Start export' })).not.toBeInTheDocument();
     });
 
+    it('says that samples may still join a Classification state selection once EcoTaxa is read', async () => {
+        serveExportSelection({
+            ...exploreFixtures.exportSelection,
+            left_out: { ...exploreFixtures.exportSelection.left_out, classification_pending: { nb_samples: 3 } },
+        });
+        renderPage();
+
+        expect(await screen.findByText(/3 more samples may match the Classification state criterion/)).toBeInTheDocument();
+    });
+
     it('says so when the exportable samples cannot be read', async () => {
         server.use(http.post('*/explore/export-selection', () => HttpResponse.json({ errors: ['Explore is busy, try again'] }, { status: 500 })));
         renderPage();

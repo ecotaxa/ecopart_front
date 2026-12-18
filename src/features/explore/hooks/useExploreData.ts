@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStore } from "@/features/auth";
 import { isNotFound } from "@/shared/api/http";
@@ -32,6 +32,7 @@ import {
     type ExploreSampleType,
     type ExploreSelection,
     type ExploreSelectionPart,
+    type ExploreSelectionResponse,
     type ExploreSizeClasses,
     type ExploreTab,
 } from "../types/explore.types";
@@ -69,6 +70,11 @@ export interface ExploreData {
     ecotaxaGraphsComputing: boolean;
     /** Exportable selection tab: only the samples the user may export. */
     exportable: ExploreSelection;
+    /**
+     * Samples the Classification state filter leaves out until the backend has read their EcoTaxa
+     * statistics (0 when complete): the selection is asked again meanwhile.
+     */
+    classificationPending: number;
     images: ExploreImage[];
     /** The images were asked for the selection on screen: they cost EcoTaxa calls, so none is drawn before. */
     imagesRequested: boolean;
@@ -127,6 +133,8 @@ const isServiceMissing = (error: unknown) => isNotFound(error) || error instance
 
 const isPendingGraphs = (graphs: ExploreEcoTaxaGraphs | undefined) => (graphs?.nb_samples_pending ?? 0) > 0;
 
+const classificationPendingOf = (selection: ExploreSelectionResponse | undefined) => selection?.classification_pending ?? 0;
+
 const isPartial = (ecotaxa: ExploreEcoTaxaResponse | undefined) =>
     ecotaxa !== undefined && (ecotaxa.all.partial || ecotaxa.exportable.partial);
 
@@ -157,6 +165,10 @@ function withEcoTaxa(part: ExploreSelectionPart, ecotaxa: ExploreEcoTaxaSummary)
  * answer), the EcoTaxa part is asked again every `ECOTAXA_POLL_MS`, its figures
  * staying on screen, until it is complete. The EcoTaxa concentrations of the depth
  * profiles are asked the same way while the backend reads the objects of some samples.
+ *
+ * While the Classification state filter leaves out samples whose EcoTaxa statistics are still
+ * being read, the selection is asked again every `ECOTAXA_POLL_MS`, and the map, the EcoTaxa part
+ * and the graphs follow each answer (not the images, each call draws new ones).
  */
 export function useExploreData(
     filters: ExploreFilters | null,
@@ -195,7 +207,25 @@ export function useExploreData(
         enabled: applied,
         staleTime: SELECTION_STALE_MS,
         placeholderData: keepPreviousData,
+        refetchInterval: (query) => (classificationPendingOf(query.state.data) > 0 ? ECOTAXA_POLL_MS : false),
     });
+    const classificationPending = applied && !selectionQuery.isPlaceholderData ? classificationPendingOf(selectionQuery.data) : 0;
+
+    // A new answer for a selection that was waiting for EcoTaxa: what is drawn from it is asked
+    // again, the last answer included (the one that completes it).
+    const queryClient = useQueryClient();
+    const selectionKey = JSON.stringify(request);
+    const waitingFor = useRef<string | null>(null);
+    useEffect(() => {
+        if (!applied || selectionQuery.isPlaceholderData || selectionQuery.data === undefined) return;
+        if (waitingFor.current === selectionKey) {
+            void queryClient.invalidateQueries({
+                queryKey: exploreQueryKeys.root,
+                predicate: (query) => ["map", "ecotaxa", "graphs", "ecotaxaGraphs"].includes(String(query.queryKey[1])),
+            });
+        }
+        waitingFor.current = classificationPendingOf(selectionQuery.data) > 0 ? selectionKey : null;
+    }, [applied, queryClient, selectionKey, selectionQuery.data, selectionQuery.dataUpdatedAt, selectionQuery.isPlaceholderData]);
     const ecotaxaQuery = useQuery({
         queryKey: exploreQueryKeys.ecotaxa(request, viewer),
         queryFn: () => fetchExploreEcoTaxa(request),
@@ -248,8 +278,12 @@ export function useExploreData(
         void refetchImages();
     }, [refetchImages]);
 
+    // Asking again what a selection waiting for EcoTaxa shows is no load: the page says it is completing.
+    const polled = (query: { isPlaceholderData: boolean }) => classificationPending > 0 && !query.isPlaceholderData;
+    const fetching = (query: { isFetching: boolean; isPlaceholderData: boolean }) => query.isFetching && !polled(query);
+
     // Asking again for a partial EcoTaxa part is no load: the summary says its figures are completing.
-    const ecotaxaLoading = ecotaxaQuery.isFetching && (ecotaxaQuery.isPlaceholderData || !isPartial(ecotaxaQuery.data));
+    const ecotaxaLoading = fetching(ecotaxaQuery) && (ecotaxaQuery.isPlaceholderData || !isPartial(ecotaxaQuery.data));
 
     const ecotaxaGraphsComputing = depthGraphsEnabled && ecotaxaGraphsQuery.isFetching
         && (ecotaxaGraphsQuery.isPlaceholderData || !isPendingGraphs(ecotaxaGraphsQuery.data));
@@ -276,20 +310,21 @@ export function useExploreData(
             time: timeGraphsEnabled ? timeGraphsQuery.data ?? null : null,
         },
         graphsComputing: {
-            depth: depthGraphsEnabled && depthGraphsQuery.isFetching,
-            time: timeGraphsEnabled && timeGraphsQuery.isFetching,
+            depth: depthGraphsEnabled && fetching(depthGraphsQuery),
+            time: timeGraphsEnabled && fetching(timeGraphsQuery),
         },
         ecotaxaGraphs: depthGraphsEnabled ? ecotaxaGraphsQuery.data ?? null : null,
         ecotaxaGraphsComputing,
         exportable,
+        classificationPending,
         images: imagesEnabled ? imagesQuery.data ?? NO_IMAGES : NO_IMAGES,
         imagesRequested,
         loadImages,
         refreshImages,
         imagesLoading: imagesEnabled && imagesQuery.isFetching,
         loading: ecotaxaLoading || ecotaxaGraphsComputing
-            || [projectsQuery, mapQuery, selectionQuery, depthGraphsQuery, timeGraphsQuery, imagesQuery]
-                .some((query) => query.isFetching),
+            || [projectsQuery, imagesQuery].some((query) => query.isFetching)
+            || [mapQuery, selectionQuery, depthGraphsQuery, timeGraphsQuery].some(fetching),
         available: projectsQuery.isSuccess,
         unavailable,
         error: failure ? extractErrorMessage(failure, "The explore data could not be loaded.") : null,
