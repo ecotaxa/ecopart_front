@@ -88,6 +88,7 @@ export type ProjectQcWarningCode =
     | "samples_without_ctd"
     | "coordinates_mismatches"
     | "samples_on_land"
+    | "samples_with_zero_coordinate"
     | "instrument_parameter_mismatches"
     | "object_size_mismatches"
     | "suspicious_dates"

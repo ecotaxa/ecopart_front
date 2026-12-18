@@ -13,6 +13,8 @@ export function qcWarningLabel({ code, nb_samples }: ProjectQcWarning): string {
             return `Mismatch ${samples} GPS coordinates`;
         case "samples_on_land":
             return `${samples} on land`;
+        case "samples_with_zero_coordinate":
+            return `${samples} with latitude or longitude 0 (position probably wrong)`;
         case "instrument_parameter_mismatches":
             return `Mismatch in instrument parameters (${samples})`;
         case "object_size_mismatches":

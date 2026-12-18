@@ -7,6 +7,7 @@ describe('qcWarningLabel', () => {
         [{ code: 'samples_without_ctd', nb_samples: 1 }, 'Missing 1 CTD file'],
         [{ code: 'coordinates_mismatches', nb_samples: 2 }, 'Mismatch 2 samples GPS coordinates'],
         [{ code: 'samples_on_land', nb_samples: 1 }, '1 sample on land'],
+        [{ code: 'samples_with_zero_coordinate', nb_samples: 2 }, '2 samples with latitude or longitude 0 (position probably wrong)'],
         [{ code: 'instrument_parameter_mismatches', nb_samples: 4 }, 'Mismatch in instrument parameters (4 samples)'],
         [{ code: 'suspicious_dates', nb_samples: 1 }, 'Suspicious time range (1 sample)'],
         [{ code: 'suspicious_pressures', nb_samples: 5 }, 'Suspicious pressure range (5 samples)'],
