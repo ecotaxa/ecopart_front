@@ -55,6 +55,8 @@ export interface ProjectStatsMapSample {
     coordinates_mismatch: boolean;
     /** The position used is on land (Natural Earth 1:10m), more than 2 km from the sea or a lake. */
     on_land: boolean;
+    /** The position used is latitude 0, longitude 0: most likely a position never filled in. */
+    zero_coordinate: boolean;
 }
 
 export interface ProjectStatsMap {
@@ -63,6 +65,7 @@ export interface ProjectStatsMap {
     nb_samples_without_ctd: number;
     nb_coordinates_mismatches: number;
     nb_samples_on_land: number;
+    nb_samples_with_zero_coordinate: number;
 }
 
 export interface PressureHistogramBin {
