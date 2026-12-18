@@ -127,7 +127,7 @@ describe('NewProjectPage (Functional)', () => {
 
     // TC-H3: Successful Project Creation
     // Increased timeout to 35 seconds (35000) for this heavy form-filling test
-    it('TC-H3: should submit successfully and redirect to the project import tab', async () => {
+    it('TC-H3: should submit successfully and redirect to the project stats tab', async () => {
         // Disable delay in userEvent to type faster during tests
         const user = userEvent.setup({ delay: null });
 
@@ -154,7 +154,7 @@ describe('NewProjectPage (Functional)', () => {
                             privacy_duration: 2,
                             visible_duration: 24,
                             public_duration: 36,
-                            // The logged-in creator manages the new project, so its IMPORT tab is offered.
+                            // The logged-in creator manages the new project, so its IMPORT DATA action is offered.
                             managers: [{ user_id: 1 }],
                             members: [],
                             contact: null
@@ -188,10 +188,12 @@ describe('NewProjectPage (Functional)', () => {
 
         // Verify Redirection using a tab that only exists on the details page
         await waitFor(() => {
-            expect(screen.getByRole('tab', { name: /IMPORT/i })).toBeInTheDocument();
+            expect(screen.getByRole('tab', { name: /STATS/i })).toBeInTheDocument();
         }, { timeout: 4000 });
 
-        expect(screen.getByRole('tab', { name: /IMPORT/i })).toHaveAttribute('aria-selected', 'true');
+        // The new project opens on STATS, which offers its first import.
+        expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByRole('button', { name: /IMPORT DATA/i })).toBeInTheDocument();
     }, 90000);
 
     // TC-H4: Error Handling (API Failure)

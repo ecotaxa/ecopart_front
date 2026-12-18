@@ -12,7 +12,7 @@ import type { ExploreSizeClasses } from "../types/explore.types";
 // POST /explore/export-selection, which only lists what each route accepts.
 // ============================================================================
 
-/** Format of the tables an export generates. */
+/** Format of the particle table of a binned export. The metadata tables of every export are always TSV. */
 export type ExportTableFormat = "tsv" | "parquet";
 
 /** Axis slicing each sample: its own (`auto`: depth profiles by depth, time series by time), or one for all. */
@@ -26,18 +26,19 @@ export interface BinnedExportRequest {
     /** Time step in hours, one of `TIME_BIN.allowed`. */
     bin_size_h: number;
     size_classes: ExploreSizeClasses;
+    /** Of `particles` only: `metadata/projects.tsv` and `metadata/samples.tsv` stay TSV. */
     format: ExportTableFormat;
 }
 
 /** What an archive recovery may hold; `metadata` is always sent. */
 export type ArchiveComponent = "metadata" | "lpm" | "images" | "instrument_config" | "ctd" | "ecotaxa";
 
+/** No `format`: the metadata tables are always TSV, and the route refuses a request that sends one (422). */
 export interface ArchiveExportRequest {
     sample_ids: number[];
     export_types: ArchiveComponent[];
     /** Read by the backend when `export_types` holds `ecotaxa`, required then. */
     ecotaxa_exclude_not_living: boolean;
-    format: ExportTableFormat;
 }
 
 const post = <T>(path: string, body: unknown) => http<T>(path, { method: "POST", body: JSON.stringify(body) });

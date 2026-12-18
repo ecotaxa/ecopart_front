@@ -6,10 +6,10 @@ import SectionCard from "@/shared/components/SectionCard";
 import type { ArchiveComponent } from "../api/export.api";
 import type { ExploreExportSubset } from "../types/explore.types";
 import {
-    FORMAT_LABELS,
     QUANTITIES_PER_CLASS,
     SIZE_CLASS_COUNT,
     archiveComponents,
+    describeBinnedFormats,
     describeBins,
     estimateDepthRows,
     formatCount,
@@ -65,7 +65,6 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 export default function ExportSummaryCard({ product, subset, binnedOptions, archiveOptions, starting, onStart }: ExportSummaryCardProps) {
     const nbSamples = subset.sample_ids.length;
     const samples = `${samplesWord(nbSamples)} in ${formatCount(subset.nb_projects)} ${subset.nb_projects === 1 ? "project" : "projects"}`;
-    const extension = product === "binned" ? binnedOptions.format : archiveOptions.format;
     const components = archiveComponents(subset, archiveOptions);
     const rows = estimateDepthRows(subset, binnedOptions);
     const nbClasses = SIZE_CLASS_COUNT[binnedOptions.size_classes];
@@ -89,9 +88,9 @@ export default function ExportSummaryCard({ product, subset, binnedOptions, arch
                                 <TreeLine depth={0} name="ecopart_export_binned_<task>.zip" />
                                 <TreeLine name="README.md" />
                                 <TreeLine name="metadata/" />
-                                <TreeLine depth={2} name={`projects.${extension}`} />
-                                <TreeLine depth={2} name={`samples.${extension}`} />
-                                <TreeLine name={`particles.${extension}`} note="one row per bin" />
+                                <TreeLine depth={2} name="projects.tsv" />
+                                <TreeLine depth={2} name="samples.tsv" />
+                                <TreeLine name={`particles.${binnedOptions.format}`} note="one row per bin" />
                             </>
                         ) : (
                             <>
@@ -120,13 +119,13 @@ export default function ExportSummaryCard({ product, subset, binnedOptions, arch
                                 {nbClasses} size classes × {QUANTITIES_PER_CLASS} quantities = {nbClasses * QUANTITIES_PER_CLASS} columns,
                                 after those describing the bin
                             </Figure>
-                            <Figure label="Format">{FORMAT_LABELS[extension]}</Figure>
+                            <Figure label="Format">{describeBinnedFormats(binnedOptions.format)}</Figure>
                         </>
                     ) : (
                         <>
                             <Figure label="Components">{components.map((component) => ARCHIVE_FOLDERS[component].label).join(" · ")}</Figure>
                             <Figure label="Size">Known once the task has gathered the files.</Figure>
-                            <Figure label="Format">{FORMAT_LABELS[extension]} for the metadata tables</Figure>
+                            <Figure label="Format">TSV for the metadata tables</Figure>
                         </>
                     )}
                 </Stack>

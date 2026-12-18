@@ -2,7 +2,6 @@ import React, { useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
     Box,
-    Container,
     Typography,
     Tabs,
     Tab,
@@ -21,7 +20,8 @@ import AdminUsersTab from "../components/AdminUsersTab";
 import AdminOrganisationsTab from "../components/AdminOrganisationsTab";
 import AdminProjectsTab from "../components/AdminProjectsTab";
 import AdminUpdatesTab from "../components/AdminUpdatesTab";
-import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 
 /**
  * AdminPage — the EcoPart administration console (route `/admin`, admins only).
@@ -58,7 +58,7 @@ export default function AdminPage() {
     const currentSlug = tabDefinitions[currentTab]?.slug;
 
     return (
-        <Container maxWidth="lg" sx={pageContainerSx}>
+        <AppPageContainer>
             <Box sx={pageHeaderSx}>
                 <Typography variant="h4" gutterBottom>
                     EcoPart administration
@@ -94,6 +94,6 @@ export default function AdminPage() {
                 {currentSlug === "tasks" && <AdminTasksTab />}
                 {currentSlug === "updates" && <AdminUpdatesTab />}
             </Box>
-        </Container>
+        </AppPageContainer>
     );
 }

@@ -22,7 +22,8 @@ import { SampleContextTab } from "../components/SampleContextTab";
 import { SampleMetadataTab } from "../components/SampleMetadataTab";
 import { SampleInstrumentTab } from "../components/SampleInstrumentTab";
 import { SampleQualityChecksTab } from "../components/SampleQualityChecksTab";
-import { pageBackButtonSx, pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageBackButtonSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 
 const TABS = [
     { slug: "context", label: "CONTEXT", icon: <CloudIcon /> },
@@ -118,12 +119,7 @@ export default function SampleDetailsPage() {
 
     return (
         <>
-            <Container
-                maxWidth={false}
-                // At least 17% of the screen free on each side from tablets up; capped so very wide
-                // screens get even more. Phones keep the default gutter, 66% of them would be unreadable.
-                sx={{ width: { xs: "100%", md: "66%" }, maxWidth: { md: "1100px" }, mx: "auto", ...pageContainerSx }}
-            >
+            <AppPageContainer>
                 <Button
                     startIcon={<ArrowBackIcon />}
                     onClick={() => navigate(samplesListPath)}
@@ -193,7 +189,7 @@ export default function SampleDetailsPage() {
                         )}
                     </>
                 )}
-            </Container>
+            </AppPageContainer>
 
             <Snackbar
                 open={deleteError !== null}

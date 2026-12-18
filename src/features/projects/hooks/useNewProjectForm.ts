@@ -355,6 +355,7 @@ export const useNewProjectForm = () => {
                 enable_descent_filter: values.importSettings.enableDescentFilter,
                 filtered_project: values.importSettings.filteredProject,
                 time_duration_check: values.importSettings.timeDurationCheck,
+                ctd_check: values.importSettings.ctdCheck,
 
                 privacy_duration: parsePositiveInt(values.privacy.privateMonths),
                 visible_duration: parsePositiveInt(values.privacy.visibleMonths),
@@ -384,7 +385,7 @@ export const useNewProjectForm = () => {
             showSnackbar("Project successfully created! Redirecting...", "success");
 
             redirectTimer.current = window.setTimeout(() => {
-                navigate(`/projects/${createdProject.project_id}/import`);
+                navigate(`/projects/${createdProject.project_id}/stats`);
             }, REDIRECT_DELAY_MS);
         } catch (error: unknown) {
             console.error("API Error during project creation:", error);

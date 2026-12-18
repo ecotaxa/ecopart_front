@@ -55,3 +55,4 @@ export { compactScreen } from "./components";
 // Re-exported so brand colour scales are reachable from `sx` props where MUI's
 // semantic palette is not enough (gradients, hover tints, …).
 export { ecotaxaColors };
+export { dataColors } from "./palette";

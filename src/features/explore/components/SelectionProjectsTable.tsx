@@ -53,7 +53,9 @@ export default function SelectionProjectsTable({ title, subtitle, rows, mode }: 
             field: "project_title",
             headerName: "Title [ID]",
             flex: 1.5,
-            minWidth: 200,
+            // 180, not 200: the columns then fit the 915 px the table gets on wide screens, without
+            // a scrollbar for the last 15 px. Long titles wrap (auto row height).
+            minWidth: 180,
             valueGetter: (_value, row) => `${row.project_title} [${row.project_id}]`,
             // A new tab keeps the selection of this page, which lives in its state only.
             renderCell: ({ row, value }) => (

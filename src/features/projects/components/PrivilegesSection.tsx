@@ -249,7 +249,7 @@ const PrivilegesSectionImpl: React.FC<PrivilegesSectionProps> = ({
                     variant="outlined"
                     startIcon={<AddIcon />}
                     onClick={handleAddRow}
-                    sx={{ textTransform: "none", borderRadius: 2 }}
+                    sx={{ borderRadius: 2 }}
                 >
                     Add user
                 </Button>

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 
 import ProjectsPage from './ProjectsPage';
@@ -9,6 +9,8 @@ import { renderWithRouter } from '@/test/utils';
 import { server } from '@/test/msw/server';
 import { loginAsAdmin, loginAsUser } from '@/test/helpers/auth.helpers';
 import { answerConfirmDialogs } from '@/test/helpers/confirm.helpers';
+import { createEmptyDraft, toFilters } from '@/features/explore/utils/exploreFilters';
+import { readExploreSelection } from '@/features/explore/utils/exportSelection';
 
 // Helper to mock the complex POST search request
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -149,15 +151,67 @@ describe('ProjectsPage (Functional)', () => {
         expect(await screen.findByText('Explore Page Mock')).toBeInTheDocument();
     }, 15000);
 
+    it('opens the export page on every sample of the selected projects, with a way back to the list : ok', async () => {
+        window.sessionStorage.clear();
+        const user = userEvent.setup();
+        mockProjectsResponse([MOCK_PROJECT_1, MOCK_PROJECT_2]);
+        const ExportStandIn = () => {
+            const location = useLocation();
+            return <div data-testid="export-page">{JSON.stringify(location.state)}</div>;
+        };
+
+        renderWithRouter(
+            <Routes>
+                <Route path="/projects" element={<ProjectsPage />} />
+                <Route path="/explore/export" element={<ExportStandIn />} />
+            </Routes>,
+            { route: '/projects' }
+        );
+        await screen.findByText('Ocean Deep Exploration');
+
+        expect(screen.getByRole('button', { name: 'EXPORT SELECTION' })).toBeDisabled();
+        const rowCheckboxes = screen.getAllByLabelText(/Select row/i);
+        await user.click(rowCheckboxes[0]);
+        await user.click(rowCheckboxes[1]);
+        await user.click(screen.getByRole('button', { name: 'EXPORT SELECTION' }));
+
+        expect(screen.getByTestId('export-page')).toHaveTextContent('{"backTo":{"path":"/projects","label":"Back to projects"}}');
+        expect(readExploreSelection()?.filters).toEqual({ ...toFilters(createEmptyDraft()), project_ids: [101, 202] });
+    }, 15000);
+
+    it('greys EXPORT SELECTION when none of the selected projects may be exported by the user : ok', async () => {
+        const user = userEvent.setup();
+        mockProjectsResponse([
+            { ...MOCK_PROJECT_2, members: [], privacy_status: 'visible' },
+            { ...MOCK_PROJECT_1, project_id: 303, project_title: 'Open Survey', managers: [], privacy_status: 'public' },
+        ]);
+
+        renderWithRouter(
+            <Routes>
+                <Route path="/projects" element={<ProjectsPage />} />
+            </Routes>,
+            { route: '/projects' }
+        );
+        await screen.findByText('Coastal Monitoring');
+
+        const rowCheckboxes = screen.getAllByLabelText(/Select row/i);
+        await user.click(rowCheckboxes[0]);
+        expect(screen.getByRole('button', { name: 'EXPORT SELECTION' })).toBeDisabled();
+
+        // A public project in the selection is enough: the export page leaves the other one out.
+        await user.click(rowCheckboxes[1]);
+        expect(screen.getByRole('button', { name: 'EXPORT SELECTION' })).toBeEnabled();
+    }, 15000);
+
     // TC-G5: Row Click Navigation
-    it('TC-G5: should navigate to project details when a row is clicked', async () => {
+    it('TC-G5: should open the STATS tab of the project when a row is clicked', async () => {
         const user = userEvent.setup();
         mockProjectsResponse([MOCK_PROJECT_1]);
 
         renderWithRouter(
             <Routes>
                 <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/projects/:id/:tabName?" element={<h1>Project Details Mock</h1>} />
+                <Route path="/projects/:id/stats" element={<h1>Project Stats Mock</h1>} />
             </Routes>,
             { route: '/projects' }
         );
@@ -166,7 +220,7 @@ describe('ProjectsPage (Functional)', () => {
 
         await user.click(projectCell);
 
-        expect(await screen.findByText('Project Details Mock')).toBeInTheDocument();
+        expect(await screen.findByText('Project Stats Mock')).toBeInTheDocument();
     }, 15000);
 
     // TC-G4b: Delete a managed project from the selection bar

@@ -206,6 +206,7 @@ export const useProjectMetadataTab = (projectId: number) => {
                 enable_descent_filter: values.importSettings.enableDescentFilter,
                 filtered_project: values.importSettings.filteredProject,
                 time_duration_check: values.importSettings.timeDurationCheck,
+                ctd_check: values.importSettings.ctdCheck,
             };
 
             // --- ECOTAXA HANDLING ---

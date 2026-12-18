@@ -36,7 +36,9 @@ export const components: Components<Theme> = {
         },
         styleOverrides: {
             root: {
-                backgroundImage: `linear-gradient(90deg, ${secondblue[800]} 0%, ${secondblue[500]} 100%)`,
+                // Ends on 600, not 500: the user name and the bell sit on the right end, and white
+                // on 500 is 4.1:1, under the 4.5:1 of WCAG AA.
+                backgroundImage: `linear-gradient(90deg, ${secondblue[800]} 0%, ${secondblue[600]} 100%)`,
                 color: "#ffffff",
                 boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.12)",
             },
@@ -49,6 +51,9 @@ export const components: Components<Theme> = {
         },
         styleOverrides: {
             root: {
+                // Every button label in capitals (the charte graphique rule, tabs too), whatever
+                // the case typed in the code: screen readers still read the typed text.
+                textTransform: "uppercase",
                 borderRadius: 4,
                 boxShadow: "none",
                 transition: "all 0.3s ease-in-out",
@@ -94,6 +99,7 @@ export const components: Components<Theme> = {
     MuiTab: {
         styleOverrides: {
             root: {
+                textTransform: "uppercase",
                 [compactScreen]: { minHeight: 48 },
             },
         },

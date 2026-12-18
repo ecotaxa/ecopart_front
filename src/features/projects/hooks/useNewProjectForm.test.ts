@@ -56,6 +56,7 @@ describe('useNewProjectForm Hook (Unit)', () => {
         expect(result.current.values.importSettings.enableDescentFilter).toBe(true);
         expect(result.current.values.importSettings.filteredProject).toBe(false);
         expect(result.current.values.importSettings.timeDurationCheck).toBe(true);
+        expect(result.current.values.importSettings.ctdCheck).toBe(true);
         expect(result.current.values.ecoTaxa.createNewProject).toBe(true);
     });
 

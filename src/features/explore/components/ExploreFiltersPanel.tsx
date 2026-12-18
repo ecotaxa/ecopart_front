@@ -6,6 +6,7 @@ import {
 import EditLocationAltIcon from "@mui/icons-material/EditLocationAlt";
 
 import { useAuthStore } from "@/features/auth";
+import InfoTooltip from "@/shared/components/InfoTooltip";
 import PrivacyStatusInfo from "@/shared/components/PrivacyStatusInfo";
 import { useInstrumentModels } from "@/shared/api/referenceData.hooks";
 import {
@@ -20,9 +21,11 @@ import {
     BOUND_KEYS,
     EMPTY_BOUNDS_DRAFT,
     HOUR_LIMITS,
+    MY_PROJECTS_LABEL,
     PRIVACY_LABELS,
     PRESSURE_LIMITS,
     SAMPLE_TYPE_LABELS,
+    rangeOrNull,
     type ExploreFiltersDraft,
 } from "../utils/exploreFilters";
 import BoundedNumberField from "./BoundedNumberField";
@@ -143,6 +146,7 @@ interface ExploreFiltersPanelProps {
     boundsError: string | null;
     dateError: string | null;
     sampleTypesError: string | null;
+    statusError: string | null;
     /** The draft differs from the applied filters. */
     dirty: boolean;
     onApply: () => void;
@@ -156,7 +160,7 @@ interface ExploreFiltersPanelProps {
  */
 export default function ExploreFiltersPanel({
     draft, onChange, projectOptions,
-    drawing, onToggleDrawing, boundsError, dateError, sampleTypesError, dirty, onApply, onClearAll,
+    drawing, onToggleDrawing, boundsError, dateError, sampleTypesError, statusError, dirty, onApply, onClearAll,
 }: ExploreFiltersPanelProps) {
     const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
     const { data: instrumentModels = [] } = useInstrumentModels();
@@ -175,7 +179,7 @@ export default function ExploreFiltersPanel({
             : draft.sample_types.filter((t) => t !== type),
     });
 
-    const canApply = !boundsError && !dateError && !sampleTypesError;
+    const canApply = !boundsError && !dateError && !sampleTypesError && !statusError;
 
     return (
         <Stack spacing={3}>
@@ -328,11 +332,11 @@ export default function ExploreFiltersPanel({
             </FilterSection>
 
             <FilterSection title="Time" onClear={() => onChange({ hour_range: null })}>
-                <HourRange value={draft.hour_range} onChange={(range) => onChange({ hour_range: range })} />
+                <HourRange value={draft.hour_range} onChange={(range) => onChange({ hour_range: rangeOrNull(range, HOUR_LIMITS) })} />
             </FilterSection>
 
             <FilterSection title="Pressure" onClear={() => onChange({ pressure_range: null })}>
-                <PressureRange value={draft.pressure_range} onChange={(range) => onChange({ pressure_range: range })} />
+                <PressureRange value={draft.pressure_range} onChange={(range) => onChange({ pressure_range: rangeOrNull(range, PRESSURE_LIMITS) })} />
             </FilterSection>
 
             <FilterSection title="Status" info={<PrivacyStatusInfo />}>
@@ -351,18 +355,23 @@ export default function ExploreFiltersPanel({
                         />
                     ))}
                     {isAuthenticated && (
-                        <FormControlLabel
-                            label="My projects"
-                            control={(
-                                <Checkbox
-                                    size="small"
-                                    checked={draft.my_projects}
-                                    onChange={(event) => onChange({ my_projects: event.target.checked })}
-                                />
-                            )}
-                        />
+                        <Stack direction="row" sx={{ alignItems: "center" }}>
+                            <FormControlLabel
+                                label={MY_PROJECTS_LABEL}
+                                sx={{ mr: 0.5 }}
+                                control={(
+                                    <Checkbox
+                                        size="small"
+                                        checked={draft.my_projects}
+                                        onChange={(event) => onChange({ my_projects: event.target.checked })}
+                                    />
+                                )}
+                            />
+                            <InfoTooltip title="Adds the projects you are a member or a manager of, even when their status is unchecked. Unchecking it does not hide them when their status is checked." />
+                        </Stack>
                     )}
                 </Stack>
+                {statusError && <Typography variant="caption" color="error">{statusError}</Typography>}
             </FilterSection>
 
             <FilterSection title="CTD">

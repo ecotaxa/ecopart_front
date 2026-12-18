@@ -46,6 +46,8 @@ export const typography: TypographyVariantsOptions = {
         fontFamily: displayFont,
         fontWeight: 600,
         letterSpacing: "0.01em",
+        // Buttons and tabs are put in capitals in components.ts; the other users of this style
+        // (toggle buttons such as Manager / Member) keep the case typed.
         textTransform: "none",
     },
     caption: { fontWeight: 400 },

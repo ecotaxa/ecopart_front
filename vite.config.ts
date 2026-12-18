@@ -129,6 +129,12 @@ export default defineConfig(({ mode }) => {
                     changeOrigin: true,
                 },
 
+                // OpenStreetMap coast of the maps, once zoomed in (GET /map/land, /map/land/:level).
+                "/map/land": {
+                    target: backendUrl,
+                    changeOrigin: true,
+                },
+
                 // Admin APIs (e.g. /admin/stats). "/admin/:tabName?" is also a
                 // client-side route, so a browser navigation must fall back to
                 // the SPA while fetch()/XHR calls are proxied to the backend.

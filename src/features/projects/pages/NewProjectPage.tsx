@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { Box, Container, Typography, Button, Paper, Snackbar, Alert, CircularProgress } from "@mui/material";
+import { Box, Typography, Button, Paper, Snackbar, Alert, CircularProgress } from "@mui/material";
 import Grid from "@mui/material/Grid";
 
 import { useNewProjectForm } from "../hooks/useNewProjectForm";
@@ -9,11 +9,13 @@ import { ProjectMetadataSection } from "../components/ProjectMetadataSection";
 import { InstrumentMetadataSection } from "../components/InstrumentMetadataSection";
 import { ProjectPeopleSection } from "../components/ProjectPeopleSection";
 import { ImportSettingsSection } from "../components/ImportSettingsSection";
+import { QualityControlPreferencesSection } from "../components/QualityControlPreferencesSection";
 import { EcoTaxaLinkSection } from "../components/EcoTaxaLinkSection";
 import { PrivilegesSection } from "../components/PrivilegesSection";
 import { DataPrivacySection } from "../components/DataPrivacySection";
 import { RootFolderSection } from "../components/RootFolderSection";
-import { pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 
 export default function NewProjectPage() {
     const {
@@ -73,7 +75,7 @@ export default function NewProjectPage() {
 
     return (
         <>
-            <Container maxWidth="md" sx={pageContainerSx}>
+            <AppPageContainer>
                 <Box sx={{ ...pageHeaderSx, textAlign: "center" }}>
                     <Typography variant="h4" gutterBottom>
                         New project
@@ -127,6 +129,11 @@ export default function NewProjectPage() {
                         </Grid>
                     </Grid>
 
+                    <QualityControlPreferencesSection
+                        values={values.importSettings}
+                        onChange={on.importSettings}
+                    />
+
                     <PrivilegesSection
                         values={values.privileges}
                         availableUsers={availableUsers}
@@ -158,7 +165,7 @@ export default function NewProjectPage() {
                         )}
                     </Box>
                 </Paper>
-            </Container>
+            </AppPageContainer>
 
             <Snackbar
                 open={snackbar.open}

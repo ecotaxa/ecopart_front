@@ -28,6 +28,7 @@ const mockProjectData = {
     enable_descent_filter: true,
     filtered_project: true,
     time_duration_check: false,
+    ctd_check: false,
     ecotaxa_instance_id: null,
     ecotaxa_project_id: null,
     // The logged-in user manages the project: the save tests edit it.
@@ -97,7 +98,7 @@ describe('ProjectMetadataTab (Functional)', () => {
     }, 15000);
 
     // TC-J11: the options the quality checks of the STATS tab read
-    it('TC-J11: loads the filtered project and time duration check options and saves them', async () => {
+    it('TC-J11: loads the filtered project, time duration check and CTD check options and saves them', async () => {
         const user = userEvent.setup({ delay: null });
         let capturedPatchBody: Record<string, unknown> | null = null;
         server.use(
@@ -111,15 +112,19 @@ describe('ProjectMetadataTab (Functional)', () => {
 
         const filtered = await screen.findByRole('switch', { name: /Filtered project/i });
         const duration = screen.getByRole('switch', { name: /Time duration check/i });
+        const ctd = screen.getByRole('switch', { name: /CTD check/i });
         expect(filtered).toBeChecked();
         expect(duration).not.toBeChecked();
+        expect(ctd).not.toBeChecked();
+        expect(screen.getByText('Quality control preferences')).toBeInTheDocument();
 
         await user.click(filtered);
         await user.click(duration);
+        await user.click(ctd);
         await user.click(screen.getByRole('button', { name: /^SAVE$/i }));
 
         expect(await screen.findByText('Project updated successfully!')).toBeInTheDocument();
-        expect(capturedPatchBody).toMatchObject({ filtered_project: false, time_duration_check: true });
+        expect(capturedPatchBody).toMatchObject({ filtered_project: false, time_duration_check: true, ctd_check: true });
     }, 15000);
 
     // TC-J13: an empty offset means no project override; clearing it sends null

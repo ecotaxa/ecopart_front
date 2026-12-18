@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
 
 import ProjectDetailsPage from './ProjectDetailsPage';
@@ -13,6 +13,8 @@ import { answerConfirmDialogs } from '@/test/helpers/confirm.helpers';
 import { makeProjectFixture, type ProjectFixtureOptions } from '@/test/helpers/project.fixtures';
 import { makeProjectStatsFixture } from '@/test/helpers/projectStats.fixtures';
 import type { ProjectRole } from '../utils/projectAccess';
+import { createEmptyDraft, toFilters } from '@/features/explore/utils/exploreFilters';
+import { readExploreSelection } from '@/features/explore/utils/exportSelection';
 
 /**
  * Log in with `role` on project 101 and mock its fetch (and the endpoints its
@@ -72,7 +74,7 @@ describe('ProjectDetailsPage (Functional)', () => {
     });
 
     // TC-I2: Initial Render (Default Tab)
-    it('TC-I2: should render the header and default to the Metadata tab', async () => {
+    it('TC-I2: should render the header and default to the Stats tab', async () => {
         mockProjectFetch('user');
 
         renderWithRouter(
@@ -85,12 +87,10 @@ describe('ProjectDetailsPage (Functional)', () => {
         // Verify Header
         expect(await screen.findByRole('heading', { name: 'Test Project' })).toBeInTheDocument();
 
-        // Verify Default Tab is Metadata
-        const metadataTab = screen.getByRole('tab', { name: /METADATA/i });
-        expect(metadataTab).toHaveAttribute('aria-selected', 'true');
-
-        // Verify Metadata content is visible
-        expect(await screen.findByLabelText(/Project acronym/i)).toBeInTheDocument();
+        // A project opens on STATS, here the notice of a private project, not on METADATA
+        expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Project acronym/i)).not.toBeInTheDocument();
     }, 15000);
 
     // TC-I3: Tab Switching
@@ -204,8 +204,42 @@ describe('ProjectDetailsPage (Functional)', () => {
         // Verify navigation occurred
         expect(await screen.findByText('Explore Page Mock')).toBeInTheDocument();
 
-        // Note: In a real test we might spy on the useNavigate hook, 
+        // Note: In a real test we might spy on the useNavigate hook,
         // but checking the rendered route mock is the React Testing Library way.
+    });
+
+    it('opens the export page on every sample of the project, with a way back to the tab left : ok', async () => {
+        window.sessionStorage.clear();
+        const user = userEvent.setup();
+        mockProjectFetch('user', { privacy_status: 'public' });
+        const ExportStandIn = () => {
+            const location = useLocation();
+            return <div data-testid="export-page">{JSON.stringify(location.state)}</div>;
+        };
+
+        renderWithRouter(
+            <Routes>
+                <Route path="/projects/:id/:tabName?" element={<ProjectDetailsPage />} />
+                <Route path="/explore/export" element={<ExportStandIn />} />
+            </Routes>,
+            { route: '/projects/101/metadata' }
+        );
+        await screen.findByRole('heading', { name: 'Test Project' });
+
+        await user.click(await screen.findByRole('button', { name: 'EXPORT' }));
+
+        expect(screen.getByTestId('export-page'))
+            .toHaveTextContent('{"backTo":{"path":"/projects/101/metadata","label":"Back to project"}}');
+        expect(readExploreSelection()?.filters).toEqual({ ...toFilters(createEmptyDraft()), project_ids: [101] });
+    });
+
+    it('offers no EXPORT to a user the project does not let export yet : ok', async () => {
+        mockProjectFetch('user', { privacy_status: 'visible' });
+        renderPage();
+
+        await screen.findByRole('heading', { name: 'Test Project' });
+        expect(screen.getByRole('button', { name: /EXPLORE/i })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'EXPORT' })).not.toBeInTheDocument();
     });
 
     // TC-I7: Delete hidden for a non-manager
@@ -402,20 +436,20 @@ describe('ProjectDetailsPage (Functional)', () => {
         expect(within(chip.parentElement as HTMLElement).getByTestId('InfoOutlinedIcon')).toBeInTheDocument();
     }, 15000);
 
-    // TC-I11: a deep link to a tab the user may not open falls back to METADATA
+    // TC-I11: a deep link to a tab the user may not open falls back to STATS
     it.each([
         ['the URL', '/projects/101/security', undefined],
         ['the URL', '/projects/101/data', undefined],
         ['the navigation state (legacy index)', '/projects/101', { activeTab: 3 }],
         ['the navigation state (slug)', '/projects/101', { activeTab: 'backup' }],
-    ] as const)('TC-I11: falls back to METADATA when %s targets a hidden tab', async (_source, route, state) => {
+    ] as const)('TC-I11: falls back to STATS when %s targets a hidden tab', async (_source, route, state) => {
         mockProjectFetch('user', { privacy_status: 'private' });
 
         renderPage(route, state);
 
         await screen.findByRole('heading', { name: 'Test Project' });
-        expect(screen.getByRole('tab', { name: /METADATA/i })).toHaveAttribute('aria-selected', 'true');
-        expect(await screen.findByLabelText(/Project acronym/i)).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
+        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
     }, 15000);
 
     // TC-I12: a user on a private project is told why the data is hidden and whom to ask

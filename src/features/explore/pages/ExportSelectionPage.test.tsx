@@ -144,8 +144,8 @@ describe('ExportSelectionPage', () => {
         expect(products.getByRole('radio', { name: 'Binned export' })).toBeChecked();
         expect(products.getByRole('radio', { name: 'Archive recovery' })).toBeDisabled();
         expect(screen.getByText(/Only for the projects you are a member or manager of: no sample of your selection\./)).toBeInTheDocument();
+        expect(products.getAllByRole('radio')).toHaveLength(2);
         // Announced, not offered yet.
-        expect(products.getByRole('radio', { name: 'Unified particle export' })).toBeDisabled();
         for (const name of ['Custom bin bounds', 'EcoTaxa classification per bin', 'CTD per bin']) {
             expect(screen.getByRole('checkbox', { name })).toBeDisabled();
         }
@@ -188,6 +188,8 @@ describe('ExportSelectionPage', () => {
         const content = within(await screen.findByRole('list', { name: 'Content of the archive' }));
         expect(content.getByText('ecopart_export_binned_<task>.zip')).toBeInTheDocument();
         expect(content.getByText('particles.tsv')).toBeInTheDocument();
+        expect(content.getByText('projects.tsv')).toBeInTheDocument();
+        expect(content.getByText('samples.tsv')).toBeInTheDocument();
         expect(screen.getByText('2 samples in 1 project')).toBeInTheDocument();
         // 600 dbar by steps of 5 m, and the last bin of each of the 2 profiles.
         expect(screen.getByText('5 m depth bins · about 122 rows for the depth profiles')).toBeInTheDocument();
@@ -243,8 +245,12 @@ describe('ExportSelectionPage', () => {
 
         await user.click(screen.getByRole('radio', { name: 'Parquet' }));
         const content = within(screen.getByRole('list', { name: 'Content of the archive' }));
+        // Parquet is for the particle table only: the metadata tables stay TSV.
         expect(content.getByText('particles.parquet')).toBeInTheDocument();
-        expect(content.getByText('samples.parquet')).toBeInTheDocument();
+        expect(content.getByText('projects.tsv')).toBeInTheDocument();
+        expect(content.getByText('samples.tsv')).toBeInTheDocument();
+        expect(content.queryByText('samples.parquet')).not.toBeInTheDocument();
+        expect(screen.getByText('Parquet for the particle table, TSV for the metadata tables')).toBeInTheDocument();
 
         const depthBin = screen.getByRole('textbox', { name: 'Depth bin' });
         await user.clear(depthBin);
@@ -284,6 +290,9 @@ describe('ExportSelectionPage', () => {
         expect(content.getByText('ecopart_export_raw_<task>.zip')).toBeInTheDocument();
         expect(content.getByText('images/')).toBeInTheDocument();
         expect(screen.getByText('Metadata · Particle data · Vignettes · Instrument configuration · CTD · EcoTaxa')).toBeInTheDocument();
+        // No format to choose: the metadata tables are always TSV, the other files are copied as imported.
+        expect(screen.queryByRole('radio', { name: 'Parquet' })).not.toBeInTheDocument();
+        expect(screen.getByText('TSV for the metadata tables')).toBeInTheDocument();
 
         await user.click(screen.getByRole('checkbox', { name: 'Vignettes' }));
         expect(content.queryByText('images/')).not.toBeInTheDocument();
@@ -295,10 +304,9 @@ describe('ExportSelectionPage', () => {
             sample_ids: [101, 102],
             export_types: ['metadata', 'lpm', 'instrument_config', 'ctd', 'ecotaxa'],
             ecotaxa_exclude_not_living: true,
-            format: 'tsv',
         }]));
         expect(await screen.findByRole('heading', { name: 'Export task #77' })).toBeInTheDocument();
-        expect(screen.getByText('Archive recovery · 2 samples · 5 components · TSV')).toBeInTheDocument();
+        expect(screen.getByText('Archive recovery · 2 samples · 5 components')).toBeInTheDocument();
     });
 
     it('tells why the export could not be started, and starts no task', async () => {
@@ -309,6 +317,28 @@ describe('ExportSelectionPage', () => {
         await user.click(await startButton());
 
         expect(await screen.findByText(/Too many samples: 500000 at most/)).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Export task #77' })).not.toBeInTheDocument();
+        expect(readStartedExport()).toBeNull();
+        expect(screen.getByRole('button', { name: 'Start export' })).toBeEnabled();
+    });
+
+    it.each([
+        ['the gateway answers in place of the server', () => new HttpResponse('<html><h1>504 Gateway Time-out</h1></html>', { status: 504, headers: { 'Content-Type': 'text/html' } }),
+            'The server took too long to answer (HTTP 504).'],
+        ['the connection is lost before the answer', () => HttpResponse.error(), 'The server could not be reached, or its answer was lost.'],
+    ])('tells that the export may have started when %s, and points to the Tasks page', async (_label, answer, reason) => {
+        server.use(http.post('*/exports/binned', answer));
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(await startButton());
+
+        const tasksLink = await screen.findByRole('link', { name: 'Tasks page' });
+        expect(tasksLink).toHaveAttribute('href', '/tasks');
+        expect(tasksLink.closest('[role="alert"]'))
+            .toHaveTextContent(`${reason} The export may have started anyway: check the Tasks page before starting it again.`);
+        expect(screen.queryByText(/HTTP Error: 504/)).not.toBeInTheDocument();
+        // The task is not known here: nothing is followed, and the export can be started again once checked.
         expect(screen.queryByRole('heading', { name: 'Export task #77' })).not.toBeInTheDocument();
         expect(readStartedExport()).toBeNull();
         expect(screen.getByRole('button', { name: 'Start export' })).toBeEnabled();
@@ -366,6 +396,16 @@ describe('ExportSelectionPage', () => {
         expect(screen.queryByRole('button', { name: 'Start export' })).not.toBeInTheDocument();
     });
 
+    it('says that samples may still join a Classification state selection once EcoTaxa is read', async () => {
+        serveExportSelection({
+            ...exploreFixtures.exportSelection,
+            left_out: { ...exploreFixtures.exportSelection.left_out, classification_pending: { nb_samples: 3 } },
+        });
+        renderPage();
+
+        expect(await screen.findByText(/3 more samples may match the Classification state criterion/)).toBeInTheDocument();
+    });
+
     it('says so when the exportable samples cannot be read', async () => {
         server.use(http.post('*/explore/export-selection', () => HttpResponse.json({ errors: ['Explore is busy, try again'] }, { status: 500 })));
         renderPage();
@@ -382,6 +422,28 @@ describe('ExportSelectionPage', () => {
         first.unmount();
 
         renderPage();
+        await user.click(screen.getByRole('button', { name: 'Modify selection' }));
+        expect(screen.getByTestId('explore')).toHaveTextContent('/explore/exportable {"restoreSelection":true}');
+    });
+
+    it('opened from a project page, goes back to the project, and still modifies the selection in Explore', async () => {
+        const user = userEvent.setup();
+        const fromProject = () => renderWithRouter(
+            <Routes>
+                <Route path="/explore/export" element={<ExportSelectionPage />} />
+                <Route path="/explore/:tabName?" element={<ExploreStandIn />} />
+                <Route path="/projects/:id/:tabName" element={<div data-testid="project">project page</div>} />
+            </Routes>,
+            { route: '/explore/export', state: { backTo: { path: '/projects/1/stats', label: 'Back to project' } } },
+        );
+
+        const first = fromProject();
+        expect(screen.queryByRole('button', { name: 'Back to Explore data · Exportable selection' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Back to project' }));
+        expect(screen.getByTestId('project')).toBeInTheDocument();
+        first.unmount();
+
+        fromProject();
         await user.click(screen.getByRole('button', { name: 'Modify selection' }));
         expect(screen.getByTestId('explore')).toHaveTextContent('/explore/exportable {"restoreSelection":true}');
     });

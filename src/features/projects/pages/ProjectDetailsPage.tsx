@@ -36,6 +36,7 @@ import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { ConfirmWarningMessage } from "@/shared/components/ConfirmWarningMessage";
 import { BusyOverlay } from "@/shared/components/BusyOverlay";
 import { useLeaveSignal } from "@/shared/hooks/useLeaveSignal";
+import { projectsExportSelection, saveExploreSelection, type ExportPageOrigin } from "@/features/explore/utils/exportSelection";
 
 // Icons based on your mockup
 import BarChartIcon from "@mui/icons-material/BarChart";
@@ -49,7 +50,8 @@ import BackupIcon from "@mui/icons-material/Backup";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
 import { ProjectDataTab } from "../components/ProjectDataTab";
 import { ProjectQcTab } from "../components/ProjectQcTab";
-import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 
 /** Every tab, in display order, with the action that unlocks it. */
 const TAB_DEFINITIONS: ReadonlyArray<{ slug: string; label: string; icon: React.ReactElement; requires: ProjectAction }> = [
@@ -64,7 +66,8 @@ const TAB_DEFINITIONS: ReadonlyArray<{ slug: string; label: string; icon: React.
     { slug: "backup", label: "BACKUP", icon: <BackupIcon />, requires: "import" },
 ];
 
-const DEFAULT_TAB = "metadata";
+// A project opens on its figures, whatever link led to it.
+const DEFAULT_TAB = "stats";
 
 /** The samples the Data tab sends to the QC tab (`location.state.qcSampleIds`), when they are ids. */
 const qcSampleIdsFromNavigationState = (state: unknown): number[] | undefined => {
@@ -110,7 +113,8 @@ export default function ProjectDetailsPage() {
     const leaveSignal = useLeaveSignal(projectId);
 
     // Tabs are addressed by slug, so hiding one never shifts the others. A tab the
-    // user may not open (deep link, stale navigation state) falls back to METADATA.
+    // user may not open (deep link, stale navigation state) falls back to STATS, which
+    // every viewer sees (it explains a private project's hidden data).
     const visibleTabs = TAB_DEFINITIONS.filter((tab) => access.can[tab.requires]);
     const requestedTab = tabName ?? slugFromNavigationState(location.state) ?? DEFAULT_TAB;
     const currentTab = visibleTabs.some((tab) => tab.slug === requestedTab) ? requestedTab : DEFAULT_TAB;
@@ -127,19 +131,26 @@ export default function ProjectDetailsPage() {
 
     if (projectError) {
         return (
-            <Container maxWidth="md" sx={pageContainerSx}>
+            <AppPageContainer>
                 <Stack spacing={3} alignItems="flex-start">
                     <ProjectLoadError error={projectError} />
                     <Button variant="outlined" onClick={() => navigate("/projects")}>
                         BACK TO PROJECTS
                     </Button>
                 </Stack>
-            </Container>
+            </AppPageContainer>
         );
     }
 
     const handleTabChange = (_event: React.SyntheticEvent, newValue: string) => {
         navigate(`/projects/${projectId}/${newValue}`);
+    };
+
+    // Straight to the export page, on every sample of the project; its back button returns to this tab.
+    const handleExportProject = () => {
+        saveExploreSelection(projectsExportSelection([projectId]));
+        const backTo: ExportPageOrigin = { path: `/projects/${projectId}/${currentTab}`, label: "Back to project" };
+        navigate("/explore/export", { state: { backTo } });
     };
 
     // Shown to a user without privilege while the project is private.
@@ -196,19 +207,7 @@ export default function ProjectDetailsPage() {
 
     return (
         <>
-            {/* The main container is "lg" to allow future data tables to be wide */}
-            <Container
-                maxWidth={false} // Disable default width breakpoints
-                sx={{
-                    maxWidth: {
-                        xs: '100%',
-                        md: '900px',
-                        lg: '1100px' // Your value between md and lg
-                    },
-                    mx: 'auto', // Center the container when maxWidth is false
-                    ...pageContainerSx,
-                }}
-            >
+            <AppPageContainer>
 
                 {/* TOP HEADER SECTION (Matches Mockup) */}
                 <Box sx={{ ...pageHeaderSx, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -254,6 +253,14 @@ export default function ProjectDetailsPage() {
                         >
                             EXPLORE
                         </Button>
+
+                        {access.can.export_particles && (
+                            <Tooltip describeChild title="Export the samples of this project: binned export or archive recovery">
+                                <Button variant="contained" color="primary" onClick={handleExportProject}>
+                                    EXPORT
+                                </Button>
+                            </Tooltip>
+                        )}
                     </Stack>
                 </Box>
 
@@ -302,6 +309,7 @@ export default function ProjectDetailsPage() {
                                     canSeeFigures={access.can.figures}
                                     canImport={access.can.import}
                                     canManage={access.can.manage}
+                                    ctdCheck={project?.ctd_check !== false}
                                     hiddenDataNotice={hiddenDataNotice}
                                 />
                             )}
@@ -330,7 +338,7 @@ export default function ProjectDetailsPage() {
                         </Box>
                     </>
                 )}
-            </Container>
+            </AppPageContainer>
 
             <BusyOverlay
                 open={isDeleting}

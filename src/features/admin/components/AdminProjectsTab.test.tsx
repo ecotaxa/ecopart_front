@@ -459,4 +459,14 @@ describe('AdminProjectsTab', () => {
         expect(await screen.findByText(/Pivot regeneration task #9 started/)).toBeInTheDocument();
         expect(screen.getByText('1 items selected')).toBeInTheDocument();
     });
+
+    it('TC-AG23: a row click opens the STATS tab of the project', async () => {
+        const user = userEvent.setup();
+        mockProjectsSearch([makeProject({ project_id: 473 })], 1);
+
+        renderProjectsTab();
+        await user.click(await screen.findByText('uvp5_sn201_exports02_filtered'));
+
+        expect(screen.getByTestId('location')).toHaveTextContent('/projects/473/stats');
+    });
 });

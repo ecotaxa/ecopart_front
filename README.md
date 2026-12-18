@@ -250,7 +250,7 @@ shared/
 │  ├─ countColumn.tsx    # numeric count columns of the grids
 │  ├─ PrivacyStatusInfo.tsx  # the ⓘ defining the four privacy statuses
 │  ├─ PopupLinks.tsx     # sample / project links of the map and graph popups
-│  ├─ SectionCard.tsx, InfoTooltip.tsx, StatCard.tsx, PasswordInput.tsx, map/ (PolarMap), …
+│  ├─ SectionCard.tsx, InfoTooltip.tsx, StatCard.tsx, PasswordInput.tsx, map/ (PolarMap; landTiles: the OpenStreetMap coast once zoomed in, GET /map/land), …
 ├─ confirm/
 │  └─ confirm.store.ts   # confirmDialog(options): Promise<boolean>
 ├─ hooks/
@@ -534,8 +534,8 @@ The **test** runner (label `ecopart-test`) lives on a different machine and was 
   * E2E tests (Playwright)
 * features to come:
   * export page (`/explore/export`): the options shown greyed with a "Next version" tag
-    (custom bin bounds, EcoTaxa classification per bin, CTD per bin, unified particle
-    export) and the ODV format wait for the backend
+    (custom bin bounds, EcoTaxa classification per bin, CTD per bin) and the ODV format
+    wait for the backend
   * the EcoTaxa graph of time series on the Explore page (shown as "coming soon")
 
 ---
@@ -721,7 +721,7 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-G4b** | Delete a managed project | The user manages the selected project; the confirm dialog is answered yes. | Select the row, click **DELETE**. | The project is deleted (its deletion task followed to DONE) and the list is refreshed. |
 | **TC-G4c** | DELETE disabled for a member | The user is only a member of the selected project. | Select the row. | **DELETE** stays disabled. |
 | **TC-G4d** | Failed deletion task | The deletion task ends in error. | Delete a selected managed project. | The failure is reported and the project stays selected for a retry. |
-| **TC-G5** | Row-click navigation | The table contains at least one project. | Click a project row (not the checkbox). | The user navigates to `/projects/ID`. |
+| **TC-G5** | Row-click navigation | The table contains at least one project. | Click a project row (not the checkbox). | The user navigates to `/projects/ID/stats`. |
 | **TC-G6** | Pagination & query sync | The backend has more than one page of projects. | Click next page in the DataGrid pagination. | • A new search request is sent with the updated page parameter.<br>• New rows are rendered.<br>• Selection/filter state remains consistent. |
 | **TC-G8** | Privacy & privilege columns | The search returns projects with `privacy_status` `open` / `visible` / none, managed, joined, and neither by the user. | Navigate to `/projects`. | • A **Privacy** column shows the chips "Open", "Visible" and "Private" (a missing status reads as private); its header carries the privacy info point (TC-AL9).<br>• The **Privilege** chip comes from `getProjectRole`: "Manager", "Member", nothing for a plain user. |
 | **TC-G8b** | Admin privilege | Logged in as an admin; a project managed by someone else. | Select its row. | • The Privilege chip reads "Admin".<br>• **DELETE** is enabled (admins may delete any project). |
@@ -739,7 +739,7 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-H1** | Initial render & auto-fill | User is authenticated; `/users` and `/users/:id/ecotaxa_account` return data. | Navigate to `/new-project`. | • The page renders.<br>• The Privileges section automatically adds a row with the current user as Manager and Contact. |
 | **TC-H1b** | EcoTaxa permissions note | User is on `/new-project`. | Inspect the Privileges section. | The EcoTaxa annotation & export permissions note is shown in Privileges. |
 | **TC-H2** | Validation (empty submit) | User is on `/new-project`. | Click **CREATE** immediately without filling fields. | • The form does not submit.<br>• A warning snackbar appears (e.g. "Root folder path is required"). |
-| **TC-H3** | Creation workflow & redirection | Valid data on the New Project page; the create API is mocked to succeed (MSW). | Submit the creation form and wait for the automatic redirect. | The app redirects to the details page; the target UI is validated by the presence of the IMPORT tab (ARIA `tab` role), keeping the test robust against dynamic titles. |
+| **TC-H3** | Creation workflow & redirection | Valid data on the New Project page; the create API is mocked to succeed (MSW). | Submit the creation form and wait for the automatic redirect. | The app redirects to the details page on the STATS tab (ARIA `tab` role, selected), which offers **IMPORT DATA**; the tab keeps the test robust against dynamic titles. |
 | **TC-H4** | Error handling (API failure) | The backend returns HTTP 500 for `POST /projects`. | Fill all mandatory fields, then click **CREATE**. | • The API fails.<br>• An error snackbar appears.<br>• The user remains on the page. |
 | **TC-H5** | Complex sections interaction (coverage booster) | The backend returns a valid user list (John Doe, Jane Smith) and EcoTaxa instances. | Render the page, click **Add user** in Privileges, and select Jane Smith from the new dropdown. | • The initial manager John Doe is displayed.<br>• After the interaction, a second row correctly shows Jane Smith as selected. |
 | **TC-H6** | Load-metadata failure resilience | Invalid `rootFolderPath` or a backend error. | Enter an invalid path and click **Load metadata**. | • An error snackbar is shown.<br>• Existing form values in `useNewProjectForm` are preserved.<br>• No app crash. |
@@ -757,18 +757,18 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | ID | Title | Preconditions | Steps | Expected Result |
 | --- | --- | --- | --- | --- |
 | **TC-I1** | Invalid ID handling | None. | Navigate to `/projects/not-a-number`. | The page renders the "Invalid Project ID" error message instead of the main layout. |
-| **TC-I2** | Initial render (default tab) | User is authenticated, with no privilege on project 101 (title "Test Project"). | Navigate to `/projects/101`. | • The header renders the project title ("Test Project").<br>• The METADATA tab is selected by default (`aria-selected=true`) and its content is visible (the *Project acronym* field). |
+| **TC-I2** | Initial render (default tab) | User is authenticated, with no privilege on project 101 (title "Test Project"). | Navigate to `/projects/101`. | • The header renders the project title ("Test Project").<br>• The STATS tab is selected by default (`aria-selected=true`) and shows the notice of the private project; the METADATA fields are not rendered. |
 | **TC-I3** | Tab switching | User manages project 101 and is on `/projects/101`. | Click the SECURITY tab, then the STATS tab. | • The METADATA content unmounts.<br>• The SECURITY content mounts (verified by "Data privacy delays").<br>• STATS shows the import and EcoTaxa link cards. |
 | **TC-I3c** | Stats tab call-to-actions | A manager on an empty project, STATS tab. | Click **IMPORT DATA**; back on STATS, click **LINK PROJECT**. | • **IMPORT DATA** selects the IMPORT tab.<br>• **LINK PROJECT** selects the METADATA tab (EcoTaxa link anchor). |
 | **TC-I3b** | Deep-link a tab via URL | User is a member of the project; the URL includes a tab name. | Navigate to the details URL with the Backup tab name. | The Backup tab opens directly. |
 | **TC-I4** | Explore navigation | User is on `/projects/101`. | Click the **EXPLORE** button. | The app navigates to `/explore?projects=101`. |
 | **TC-I5** | API error handling | A valid project ID is in the URL; the project search answers 500. | Navigate to the page and wait for load. | • A page-level error "Failed to load project details. (message)" replaces the header and the tabs (no tab is rendered).<br>• A **BACK TO PROJECTS** button is offered. |
 | **TC-I6** | Open tab via navigation state | User is a member of the project; `activeTab` (legacy index 3) is provided in the navigation state. | Navigate to the details page with that state. | The Import tab opens: the legacy indexes keep their order from before the QC tab. |
-| ♿ **TC-I7** | Keyboard navigation (tabs) | A project member is on `/projects/101`. | Use Tab and Arrow keys to navigate the MUI `<Tabs>` component. | Focus moves logically through the tabs (METADATA, DATA, QC, IMPORT), demonstrating proper ARIA roles and keyboard support. |
+| ♿ **TC-I7** | Keyboard navigation (tabs) | A project member is on `/projects/101`. | Use Tab and Arrow keys to navigate the MUI `<Tabs>` component. | Focus lands on the active STATS tab, then moves logically through the tabs (METADATA, DATA, QC), demonstrating proper ARIA roles and keyboard support. |
 | **TC-I8** | Delete then back to the list | A manager; the confirm dialog is answered yes; the deletion task reads DONE. | Click **DELETE**. | `DELETE /projects/101/` is sent, its task followed, and the app returns to the project list. |
 | **TC-I9** | Tabs per role and privacy | Logged in as a user, member, manager or admin of project 101, whose `privacy_status` varies. | Navigate to `/projects/101`. | • user on private: STATS, METADATA.<br>• user on visible / open: STATS, METADATA, DATA, QC.<br>• member: every tab but SECURITY.<br>• manager, admin: all nine tabs.<br>• **DELETE** is offered to managers and admins only. |
 | **TC-I10** | Privacy chip | Any role; the payload carries `privacy_status`. | Navigate to `/projects/101`. | A chip next to the title shows the status as sent by the backend ("Private", "Visible", "Public", "Open"), followed by the privacy info point (TC-AL9); the front never recomputes it. |
-| **TC-I11** | Deep link to a hidden tab | A user on a private project. | Open `/projects/101/security`, `/projects/101/data`, or pass `activeTab` 3 / `"backup"` in the navigation state. | METADATA is selected and rendered instead. |
+| **TC-I11** | Deep link to a hidden tab | A user on a private project. | Open `/projects/101/security`, `/projects/101/data`, or pass `activeTab` 3 / `"backup"` in the navigation state. | STATS is selected and rendered instead (the notice of the private project). |
 | **TC-I12** | Data hidden notice | A user on a private project. | Open the STATS tab. | • "Data hidden until the project becomes visible" is shown, with the contact as a `mailto:` link.<br>• No **IMPORT DATA** or **LINK PROJECT** action. |
 | **TC-I13** | Member: import yes, manage no | A project member. | Open STATS, then METADATA. | • **IMPORT DATA** is offered, **LINK PROJECT** is not, no privacy notice.<br>• The metadata fields are read-only and there is no **SAVE**. |
 | **TC-I14** | Project not found | The project search returns no project. | Navigate to `/projects/101`. | "Project not found" is shown and no tab is rendered. |
@@ -815,7 +815,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-J8** | Read-only mode | `readOnly` is set (the user may not manage the project); the project is linked to EcoTaxa. | Render the tab. | • Text fields are `readonly`, the descent filter switch is disabled, the title lock helper is hidden.<br>• No folder browser, **SAVE**, **CANCEL**, **UNLINK ECOTAXA PROJECT** or **ADD AN ECOTAXA ACCOUNT**.<br>• The linked EcoTaxa project stays visible and openable.<br>• The viewer's EcoTaxa accounts are never requested. |
 | **TC-J9** | No root folder in the payload | The backend omits `root_folder_path` (user without privilege); the project is not linked. | Render the tab read-only. | • The *Root folder path* field is not rendered.<br>• "This project is not linked to an EcoTaxa project." replaces the link fields. |
 | **TC-J10** | Editing a field clears its inline error | The loaded project has an empty acronym. | Click **SAVE**, then type an acronym. | • After the save the acronym field is invalid with "Project acronym is required".<br>• Once edited, the field is valid again and the message is gone. |
-| **TC-J11** | Quality check options | The project is loaded with `filtered_project` true and `time_duration_check` false. | Toggle **Filtered project** and **Time duration check**, click **SAVE**. | • The switches reflect the project.<br>• The PATCH carries `filtered_project: false` and `time_duration_check: true`. |
+| **TC-J11** | Quality check options | The project is loaded with `filtered_project` true, `time_duration_check` false and `ctd_check` false. | Toggle **Filtered project**, **Time duration check** and **CTD check**, click **SAVE**. | • The switches reflect the project; the two checks sit in the **Quality control preferences** section.<br>• The PATCH carries `filtered_project: false`, `time_duration_check: true` and `ctd_check: true`. |
 | **TC-J12** | Unsafe EcoTaxa instance URL | The linked project's instance URL is not http(s) (e.g. `javascript:`). | Render the tab. | No action opens the EcoTaxa project (the URL never reaches `window.open`). |
 | **TC-J13** | Clearing the depth offset | The project is loaded with `override_depth_offset: 1.2`. | Clear **Override depth offset (m)**, leave the field, click **SAVE**. | • The field shows `1.2`, then stays empty after leaving it.<br>• The PATCH carries `override_depth_offset: null` (each sample keeps its own offset). |
 | **TC-J14** | No project offset | The project is loaded with `override_depth_offset: null`. | Render the tab. | **Override depth offset (m)** is empty (not 0). |
@@ -1006,6 +1006,7 @@ The TC-QCI tests render the whole Import tab, so the real hook and the real dial
 | **TC-P21** | Empty UVP page after a delete (hook) | The UVP page comes back empty after a delete. | Delete the samples of the last page. | The hook steps back to the last non-empty page and reloads it. |
 | **TC-P22** | Empty EcoTaxa page (hook) | The EcoTaxa page comes back empty. | Load a page past the end. | The hook steps back to the last non-empty page. |
 | **TC-P23** | REVIEW QC | A user without privilege (no DELETE); UVP samples 1 and 2 listed. | Select both, click **REVIEW QC (2)**. | • **REVIEW QC** is disabled while nothing is selected.<br>• The QC tab of the project opens with `{ qcSampleIds: [1, 2] }` in the navigation state. |
+| **TC-P24** | CTD check off | UVP samples without CTD are listed. | Render the tab with the project CTD check on, then off. | **Linked CTD** shows **NO** in red only while the CTD check is on; off, it is shown in grey. |
 | — | UVP sample search (hook) | — | Pick a search attribute and type. | The UVP samples are searched on that attribute, back on the first page with no selection. |
 | — | CTD search (hook) | — | Type a sample name in the CTD search. | The CTD links are filtered on the sample name and their selection is dropped. |
 | ♿ **TC-P4** | Tooltips a11y on icons | The user uses a screen reader. | Navigate the "QC state" column icons or the Actions column (`<OpenInNewIcon/>`). | Thanks to `<Tooltip title="…">`, an `aria-label` is generated on the element; the reader reads the description (e.g. "Data valid"/"Data invalid") instead of ignoring the SVG or reading raw code. |
@@ -1112,7 +1113,8 @@ Members and admins change the status on each card: **VALIDATE** (graphs shown) a
 | **TC-S8d** | Failed poll after load | The task is shown; a later poll fails. | Let the poll run. | The sync-error alert is shown. |
 | **TC-S8e** | Loading another task | Task 42 is shown. | Open task 43. | A spinner is shown, not task 42. |
 | **TC-S10** | DELETE is admin-only | Logged in as the owner of a finished task, not an admin. | Open the task. | No **DELETE** button is offered (cancel rules are unchanged: owner or admin). |
-| **TC-S11** *(task)* | Exported projects | `getOneTask` returns an export task with `task_projects`. | Open the task, click a project. | • The **Projects** field lists one `title [id]` link per project, instead of **Project ID**.<br>• The click opens that project's page. |
+| **TC-S11** *(task)* | Exported projects | `getOneTask` returns an export task with `task_projects`. | Open the task, click a project. | • The **Projects** field lists one `title [id]` link per project, instead of **Project ID**.<br>• The click opens the STATS tab of that project. |
+| **TC-S11c** *(task)* | Open the project of the task | `getOneTask` returns a task of project 77. | Open `/tasks/42/general`, click **Open project** in the Project ID field. | The STATS tab of project 77 opens. |
 | **TC-S11b** *(task)* | Export with no project left | `getOneTask` returns an export task with an empty `task_projects`. | Open the task. | The **Projects** field reads "No project found". |
 | **TC-S12** | EcoTaxa job of an EcoTaxa import | Logged in as an admin; an `IMPORT_ECO_TAXA` task with an EcoTaxa job id and URL. | Open the task. | • The **EcoTaxa job** field shows the job id.<br>• **Open EcoTaxa job** links to the job page in a new tab. |
 | **TC-S12b** | EcoTaxa import that started no job | Logged in as an admin; an `IMPORT_ECO_TAXA` task without job id. | Open the task. | The field reads "No EcoTaxa job started", with no link. |
@@ -1413,6 +1415,7 @@ Members and admins change the status on each card: **VALIDATE** (graphs shown) a
 | **TC-AG20** | Unsortable columns | The tab is loaded. | Inspect the column headers. | **Samples** is sortable; **Managers** and **Privacy**, which the backend cannot sort, are not. |
 | **TC-AG21** | Server-side sort on the sample totals | 40 projects, one page shown. | Click the **Samples** header twice. | The search carries `sort_by=asc(nbr_sample),desc(project_id)`, then `desc(nbr_sample),desc(project_id)`: every project is sorted, not just the page. |
 | **TC-AG22** | RECOMPUTE PIVOTS on the selection | Two projects; the confirm dialog is answered yes. | **RECOMPUTE PIVOTS** is disabled without selection; select project 2 and click it. | • One `POST /admin/samples/pivots/regenerate` with `{ project_ids: [2], force: false }`.<br>• "Pivot regeneration task #9 started"; the selection is kept. |
+| **TC-AG23** | Row click opens the project | One project, id 473. | Click its row. | The location is `/projects/473/stats`. |
 
 ### AH. Admin — Quick Access Tab (`AdminQuickAccessTab`)
 
@@ -1604,11 +1607,11 @@ The front mirrors the backend policy to hide what would be refused: roles `admin
 | --- | --- | --- | --- | --- |
 | - | No selection | Nothing saved in the tab. | Open `/explore/export`. | "There is no selection to export" with **Go to Explore data**; `/explore/export-selection` is not requested. |
 | - | Recap of the selection | A selection of one project was handed over. | Open the page. | • The criteria show as chips, with the date they were applied.<br>• "Left out of the export": 3 samples match, 2 can be exported, 1 has not passed visual QC.<br>• The counters, instruments, pressures and dates are those of the exportable selection. |
-| - | Products offered | The user is a member of no project of the selection. | Open the page. | **Binned export** is chosen; **Archive recovery** is disabled and says why; the unified export, the "Next version" options and ODV are disabled. |
+| - | Products offered | The user is a member of no project of the selection. | Open the page. | **Binned export** is chosen; **Archive recovery** is disabled and says why; no other product is offered; the "Next version" options and ODV are disabled. |
 | - | Archive limited to the user's projects | The archive takes 1 sample of 2. | Choose **Archive recovery**. | "Limited to the projects you are a member or manager of: 1 sample of 2."; a component no sample has (CTD) is disabled. |
 | - | Binned export, default options | - | Click **Start export**, let the task run then end. | • The summary announces the files, the bins (with a row estimate for depth profiles) and 45 × 4 columns.<br>• `/exports/binned` receives the two sample ids, `auto`, 5 m, 1 h, `detailed`, `tsv`.<br>• The task card shows the progress and the last log line, then **Download archive** and the `WARNING` lines of the log. |
-| - | Binned export, chosen options | - | Choose reduced classes, Parquet, a 20 m bin, time for every sample, start. | The summary follows each choice (60 columns, `.parquet` files, row estimate, "1 h time bins") and the request carries them. |
-| - | Archive recovery of a member | The archive takes both samples. | Choose **Archive recovery**, untick **Vignettes**, tick **Exclude not living categories**, start. | `/exports/archive` receives the two sample ids, the five components kept, the EcoTaxa option and `tsv`; the task card describes the export. |
+| - | Binned export, chosen options | - | Choose reduced classes, Parquet, a 20 m bin, time for every sample, start. | The summary follows each choice (60 columns, `particles.parquet` beside `projects.tsv` and `samples.tsv`, the metadata tables being always TSV, row estimate, "1 h time bins") and the request carries them. |
+| - | Archive recovery of a member | The archive takes both samples. | Choose **Archive recovery**, untick **Vignettes**, tick **Exclude not living categories**, start. | No format is offered (the metadata tables are always TSV). `/exports/archive` receives the two sample ids, the five components kept and the EcoTaxa option, without `format`, which the route refuses; the task card describes the export. |
 | - | Export refused | `/exports/binned` answers 400. | Click **Start export**. | The backend message shows; no task card; the button is usable again. |
 | - | Cancel | An export was started. | Click **Cancel**. | `/tasks/<id>/cancel` is called; the card says how the task ended, without download. |
 | - | Started export found again | An export was started in this tab, and it failed. | Open the page again. | The task card is back without a new request, with the error of the task; another export can be started. |

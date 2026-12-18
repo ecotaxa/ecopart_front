@@ -11,12 +11,15 @@ import {
     defaultBinnedOptions,
     describeArchiveExport,
     describeBinnedExport,
+    describeBinnedFormats,
     describeBins,
     describeCriteria,
     describeSampleTypes,
     estimateDepthRows,
     formatDateTime,
+    projectsExportSelection,
     readExploreSelection,
+    readExportPageOrigin,
     readStartedExport,
     samplesWord,
     saveExploreSelection,
@@ -92,6 +95,15 @@ describe('exportSelection', () => {
             expect(readExploreSelection()?.filters).toEqual({ ...emptyFilters(), sample_types: ['time'], project_ids: [7] });
         });
 
+        it('from the project pages is every sample of the projects, with the Explore defaults', () => {
+            saveExploreSelection(projectsExportSelection([42, 7]));
+            const read = readExploreSelection();
+            expect(read?.filters).toEqual({ ...emptyFilters(), project_ids: [42, 7] });
+            expect(read?.filters.sample_types).toEqual(['depth', 'time']);
+            expect(read?.aggregation).toEqual({ pressure_bin: 5, time_bin: 1 });
+            expect(read?.size_classes).toEqual({ depth: 'reduced', time: 'reduced' });
+        });
+
         it('forgets the export started for the previous selection at each hand-over', () => {
             saveExploreSelection(savedSelection());
             saveStartedExport({ task_id: 77, description: 'Binned export · 2 samples' });
@@ -117,6 +129,15 @@ describe('exportSelection', () => {
             expect(readStartedExport()).toBeNull();
             window.sessionStorage.setItem(STARTED_KEY, JSON.stringify({ task_id: 77 }));
             expect(readStartedExport()).toEqual({ task_id: 77, description: '' });
+        });
+
+        it('tells where the back button of the export page goes when the page was opened elsewhere than in Explore', () => {
+            expect(readExportPageOrigin({ backTo: { path: '/projects/42/stats', label: 'Back to project' } }))
+                .toEqual({ path: '/projects/42/stats', label: 'Back to project' });
+            expect(readExportPageOrigin(null)).toBeNull();
+            expect(readExportPageOrigin({ restoreSelection: true })).toBeNull();
+            expect(readExportPageOrigin({ backTo: { path: 'https://example.org', label: 'Away' } })).toBeNull();
+            expect(readExportPageOrigin({ backTo: { path: '/projects/42' } })).toBeNull();
         });
     });
 
@@ -160,7 +181,7 @@ describe('exportSelection', () => {
                 { label: 'Sample', values: ['Name tara', 'Name ge_'] },
                 { label: 'Time', values: ['06:00 to 18:30 UTC'] },
                 { label: 'Pressure', values: ['0 to 1000 dbar'] },
-                { label: 'Status', values: ['Public', 'Open', 'My projects'] },
+                { label: 'Status', values: ['Public', 'Open', 'Also my projects, whatever their status'] },
                 {
                     label: 'CTD · EcoTaxa',
                     values: ['Linked to CTD data', 'Imported in EcoTaxa', 'Not living categories excluded', 'Fully validated samples'],
@@ -225,6 +246,11 @@ describe('exportSelection', () => {
                 .toBe('Binned export · 12 samples · 5 m · Reduced classes · TSV');
         });
 
+        it('tells that the format chosen is for the particle table only, the metadata tables staying TSV', () => {
+            expect(describeBinnedFormats('tsv')).toBe('TSV');
+            expect(describeBinnedFormats('parquet')).toBe('Parquet for the particle table, TSV for the metadata tables');
+        });
+
         it('sends the samples with the options as the route names them', () => {
             const options = { bin_mode: 'depth' as const, size_classes: 'reduced' as const, depth_bin: 20, time_bin: 12, format: 'parquet' as const };
             expect(toBinnedRequest(subset({ sample_ids: [101, 102] }), options)).toEqual({
@@ -238,7 +264,6 @@ describe('exportSelection', () => {
             expect(defaultArchiveOptions(emptyFilters())).toEqual({
                 components: { lpm: true, images: true, instrument_config: true, ctd: true, ecotaxa: true },
                 ecotaxa_exclude_not_living: false,
-                format: 'tsv',
             });
             expect(defaultArchiveOptions({ ...emptyFilters(), ecotaxa_exclude_not_living: true }).ecotaxa_exclude_not_living).toBe(true);
         });
@@ -252,10 +277,10 @@ describe('exportSelection', () => {
             expect(archiveComponents(subset(), options)).toEqual(['metadata', 'lpm', 'images', 'instrument_config', 'ctd']);
             expect(archiveComponents(subset(), { ...options, components: { ...options.components, images: false, ctd: false } }))
                 .toEqual(['metadata', 'lpm', 'instrument_config']);
-            expect(describeArchiveExport(subset(), options)).toBe('Archive recovery · 12 samples · 5 components · TSV');
+            expect(describeArchiveExport(subset(), options)).toBe('Archive recovery · 12 samples · 5 components');
             const none = { lpm: false, images: false, instrument_config: false, ctd: false, ecotaxa: false };
-            expect(describeArchiveExport(subset({ sample_ids: [1] }), { ...options, components: none, format: 'parquet' }))
-                .toBe('Archive recovery · 1 sample · 1 component · Parquet');
+            expect(describeArchiveExport(subset({ sample_ids: [1] }), { ...options, components: none }))
+                .toBe('Archive recovery · 1 sample · 1 component');
         });
 
         it('asks to exclude the not living categories only when the EcoTaxa classification is exported', () => {
@@ -266,7 +291,6 @@ describe('exportSelection', () => {
                 sample_ids: [101, 102],
                 export_types: ['metadata', 'lpm', 'images', 'instrument_config', 'ctd', 'ecotaxa'],
                 ecotaxa_exclude_not_living: true,
-                format: 'tsv',
             });
             // No sample in EcoTaxa, or the component unchecked: nothing to exclude.
             expect(toArchiveRequest(subset(), options).ecotaxa_exclude_not_living).toBe(false);

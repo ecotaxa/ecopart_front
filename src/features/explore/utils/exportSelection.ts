@@ -16,7 +16,7 @@ import {
     type ExploreSampleType,
     type ExploreSizeClasses,
 } from "../types/explore.types";
-import { DEFAULT_AGGREGATION, PRESSURE_BIN, PRIVACY_LABELS, TIME_BIN, createEmptyDraft, toFilters } from "./exploreFilters";
+import { DEFAULT_AGGREGATION, MY_PROJECTS_LABEL, PRESSURE_BIN, PRIVACY_LABELS, TIME_BIN, createEmptyDraft, toFilters } from "./exploreFilters";
 
 // ============================================================================
 // The selection handed over by Explore
@@ -56,6 +56,33 @@ export function saveExploreSelection(selection: SavedExploreSelection): void {
     } catch {
         // Storage refused (private mode, quota): the export page asks to select again.
     }
+}
+
+/** Where the back button of the export page goes when the page was not opened from Explore (router state `backTo`). */
+export interface ExportPageOrigin {
+    path: string;
+    label: string;
+}
+
+/** The `backTo` of the router state, null when absent or not an in-app path. */
+export function readExportPageOrigin(state: unknown): ExportPageOrigin | null {
+    const backTo = (state as { backTo?: Partial<ExportPageOrigin> } | null)?.backTo;
+    if (typeof backTo?.path !== "string" || !backTo.path.startsWith("/") || typeof backTo.label !== "string") return null;
+    return { path: backTo.path, label: backTo.label };
+}
+
+/**
+ * The selection the EXPORT buttons of the project pages and of the projects list hand
+ * over: every sample of the projects, with the defaults Explore would have, so that
+ * "Modify selection" opens Explore on those projects.
+ */
+export function projectsExportSelection(projectIds: readonly number[]): SavedExploreSelection {
+    return {
+        filters: { ...toFilters(createEmptyDraft()), project_ids: [...projectIds] },
+        aggregation: DEFAULT_AGGREGATION,
+        size_classes: { depth: "reduced", time: "reduced" },
+        selected_at: new Date().toISOString(),
+    };
 }
 
 /** The selection handed over by Explore, null when there is none or when it cannot be read. */
@@ -166,7 +193,7 @@ export function describeCriteria(filters: ExploreFilters, projects: readonly Exp
     add("Pressure", [filters.pressure_range && `${filters.pressure_range[0]} to ${filters.pressure_range[1]} dbar`]);
     add("Status", [
         ...PRIVACY_STATUSES.filter((status) => filters.privacy_statuses.includes(status)).map((status) => PRIVACY_LABELS[status]),
-        filters.my_projects && "My projects",
+        filters.my_projects && MY_PROJECTS_LABEL,
     ]);
     add("CTD · EcoTaxa", [
         filters.ctd_only && "Linked to CTD data",
@@ -220,6 +247,7 @@ export interface BinnedOptions {
     depth_bin: number;
     /** hours */
     time_bin: number;
+    /** Of the particle table; the metadata tables are always TSV. */
     format: ExportTableFormat;
 }
 
@@ -231,7 +259,6 @@ export const OPTIONAL_ARCHIVE_COMPONENTS: readonly OptionalArchiveComponent[] = 
 export interface ArchiveOptions {
     components: Record<OptionalArchiveComponent, boolean>;
     ecotaxa_exclude_not_living: boolean;
-    format: ExportTableFormat;
 }
 
 /** Size classes of each histogram. */
@@ -256,7 +283,6 @@ export function defaultArchiveOptions(filters: ExploreFilters): ArchiveOptions {
     return {
         components: { lpm: true, images: true, instrument_config: true, ctd: true, ecotaxa: true },
         ecotaxa_exclude_not_living: filters.ecotaxa_exclude_not_living,
-        format: "tsv",
     };
 }
 
@@ -308,6 +334,11 @@ export const PRODUCT_LABELS: Record<ExportProduct, string> = { binned: "Binned e
 
 export const FORMAT_LABELS: Record<ExportTableFormat, string> = { tsv: "TSV", parquet: "Parquet" };
 
+/** The formats a binned export comes in: the one chosen is for the particle table, the metadata tables are always TSV. */
+export function describeBinnedFormats(format: ExportTableFormat): string {
+    return format === "tsv" ? FORMAT_LABELS.tsv : `${FORMAT_LABELS[format]} for the particle table, TSV for the metadata tables`;
+}
+
 /** The bin sizes a binned export uses: "5 m depth bins", "1 h time bins", only the axes that slice a sample. */
 export function describeBins(subset: Pick<ExploreExportSubset, "nb_depth" | "nb_time">, options: BinnedOptions): string[] {
     const axes = binAxes(subset, options.bin_mode);
@@ -328,14 +359,13 @@ export function describeBinnedExport(subset: ExploreExportSubset, options: Binne
     ].filter(Boolean).join(" · ");
 }
 
-/** What an archive recovery was asked, on one line: "Archive recovery · 12 samples · 4 components · TSV". */
+/** What an archive recovery was asked, on one line: "Archive recovery · 12 samples · 4 components". */
 export function describeArchiveExport(subset: ExploreExportSubset, options: ArchiveOptions): string {
     const components = archiveComponents(subset, options).length;
     return [
         PRODUCT_LABELS.archive,
         samplesWord(subset.sample_ids.length),
         `${components} ${components === 1 ? "component" : "components"}`,
-        FORMAT_LABELS[options.format],
     ].join(" · ");
 }
 
@@ -356,6 +386,5 @@ export function toArchiveRequest(subset: ExploreExportSubset, options: ArchiveOp
         sample_ids: subset.sample_ids,
         export_types,
         ecotaxa_exclude_not_living: export_types.includes("ecotaxa") && options.ecotaxa_exclude_not_living,
-        format: options.format,
     };
 }

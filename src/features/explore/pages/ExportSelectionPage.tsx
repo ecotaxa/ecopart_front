@@ -1,14 +1,16 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Box, Button, Container, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, LinearProgress, RadioGroup, Snackbar, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 
 import { useAuthStore } from "@/features/auth";
 import { TASKS_QUERY_KEY } from "@/features/projects/hooks/useTasksTable";
+import { ApiError, isGatewayFailure } from "@/shared/api/http";
 import SectionCard from "@/shared/components/SectionCard";
-import { APP_BAR_HEIGHT, pageBackButtonSx, pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import { APP_BAR_HEIGHT, pageBackButtonSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 import { extractErrorMessage } from "@/shared/utils/errorMessage";
 import {
     exploreQueryKeys,
@@ -26,13 +28,13 @@ import ExportSummaryCard from "../components/ExportSummaryCard";
 import ExportTaskCard from "../components/ExportTaskCard";
 import { modeOf } from "../utils/exploreFilters";
 import {
-    NEXT_VERSION,
     PRODUCT_LABELS,
     defaultArchiveOptions,
     defaultBinnedOptions,
     describeArchiveExport,
     describeBinnedExport,
     readExploreSelection,
+    readExportPageOrigin,
     readStartedExport,
     samplesWord,
     saveStartedExport,
@@ -52,15 +54,16 @@ const EXPLORE_PATH = "/explore/exportable";
 const SELECTION_STALE_MS = 30_000;
 const PROJECTS_STALE_MS = 5 * 60_000;
 
-// The links of the "task started" notification, as in the other task launches of the application.
-const NOTIFICATION_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
+// The links inside the messages of the page (the "task started" notification, the launch error).
+const MESSAGE_LINK_STYLE = { color: "inherit", textDecoration: "underline" };
 
 /**
  * ExportSelectionPage — export the selection made in Explore data (route
  * `/explore/export`, logged-in users).
  *
  * The "Export selection" button of Explore hands its applied criteria over
- * (`saveExploreSelection`); the page asks the backend which of the matching
+ * (`saveExploreSelection`), and so does the EXPORT button of a project page, with
+ * the project as only criterion; the page asks the backend which of the matching
  * samples each export accepts, lets the user pick a product and its options, and
  * starts the export task, followed here until its archive can be downloaded.
  * Opened without a selection (a bookmark, another browser tab), it sends back to
@@ -68,13 +71,17 @@ const NOTIFICATION_LINK_STYLE = { color: "inherit", textDecoration: "underline" 
  */
 export default function ExportSelectionPage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const [saved] = useState(readExploreSelection);
+    // Opened from a project page: the back button returns there, "Modify selection" still opens Explore.
+    const origin = readExportPageOrigin(location.state);
     const backToExplore = () => navigate(EXPLORE_PATH, { state: { restoreSelection: true } });
+    const back = origin ? () => navigate(origin.path) : backToExplore;
 
     return (
-        <Container maxWidth="lg" sx={pageContainerSx}>
-            <Button startIcon={<ArrowBackIcon />} onClick={backToExplore} sx={{ ...pageBackButtonSx, fontWeight: "bold" }}>
-                Back to Explore data · Exportable selection
+        <AppPageContainer>
+            <Button startIcon={<ArrowBackIcon />} onClick={back} sx={{ ...pageBackButtonSx, fontWeight: "bold" }}>
+                {origin ? origin.label : "Back to Explore data · Exportable selection"}
             </Button>
             <Stack sx={pageHeaderSx}>
                 <Typography variant="h4" component="h1">Export selection</Typography>
@@ -91,7 +98,7 @@ export default function ExportSelectionPage() {
                     There is no selection to export. Choose your samples in Explore data, then click <strong>Export selection</strong>.
                 </Alert>
             )}
-        </Container>
+        </AppPageContainer>
     );
 }
 
@@ -123,7 +130,7 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
     const [archiveOptions, setArchiveOptions] = useState<ArchiveOptions>(() => defaultArchiveOptions(saved.filters));
     const [started, setStarted] = useState<StartedExport | null>(readStartedExport);
     const [starting, setStarting] = useState(false);
-    const [startError, setStartError] = useState<string | null>(null);
+    const [startError, setStartError] = useState<ReactNode>(null);
     // The task whose start is announced: kept once the notification is closed, so that its text stays while it fades out.
     const [snackbar, setSnackbar] = useState<{ open: boolean; taskId: number | null }>({ open: false, taskId: null });
     const closeSnackbar = () => setSnackbar((previous) => ({ ...previous, open: false }));
@@ -160,7 +167,21 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
             setSnackbar({ open: true, taskId: task.task_id });
             void queryClient.invalidateQueries({ queryKey: [...TASKS_QUERY_KEY] });
         } catch (error) {
-            setStartError(extractErrorMessage(error, "The export could not be started. Try again, or reduce the selection."));
+            // No answer of the API itself: the reverse proxy gave up first, or the connection was lost.
+            // The task may exist all the same, and a second click would start the export twice.
+            if (isGatewayFailure(error) || error instanceof TypeError) {
+                setStartError(
+                    <>
+                        {error instanceof ApiError
+                            ? `The server took too long to answer (HTTP ${error.status}).`
+                            : "The server could not be reached, or its answer was lost."}
+                        {" "}The export may have started anyway: check the <Link to="/tasks" style={MESSAGE_LINK_STYLE}>Tasks page</Link> before starting it again.
+                    </>,
+                );
+                void queryClient.invalidateQueries({ queryKey: [...TASKS_QUERY_KEY] });
+            } else {
+                setStartError(extractErrorMessage(error, "The export could not be started. Try again, or reduce the selection."));
+            }
         } finally {
             setStarting(false);
         }
@@ -203,7 +224,7 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
                                         aria-label="Export product"
                                         value={activeProduct}
                                         onChange={(_event, value) => setProduct(value as ExportProduct)}
-                                        sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" }, gap: 2 }}
+                                        sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)" }, gap: 2 }}
                                     >
                                         <ProductChoice
                                             value="binned"
@@ -220,14 +241,6 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
                                             label={PRODUCT_LABELS.archive}
                                             description="The files of each sample exactly as they were imported: particle data, vignettes, instrument configuration, CTD, plus the EcoTaxa classification."
                                             note={`Raw pressures, no descent filter. For re-processing with your own tools.${archiveLimit}`}
-                                        />
-                                        <ProductChoice
-                                            value="unified"
-                                            selected={false}
-                                            disabled
-                                            label="Unified particle export"
-                                            tag={NEXT_VERSION}
-                                            description="One row per image and pixel-area class, in the UVP6 format for UVP5 and UVP6 alike, to recompute everything by hand."
                                         />
                                     </RadioGroup>
                                     <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
@@ -287,8 +300,8 @@ function ExportSelection({ saved, onModify }: { saved: SavedExploreSelection; on
 
             <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={closeSnackbar} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
                 <Alert onClose={closeSnackbar} severity="success" variant="filled" sx={{ width: "100%" }}>
-                    Export task <Link to={`/tasks/${snackbar.taskId}`} style={{ ...NOTIFICATION_LINK_STYLE, fontWeight: "bold" }}>#{snackbar.taskId}</Link> started successfully!
-                    You can check its progress here or on the <Link to="/tasks" style={NOTIFICATION_LINK_STYLE}>Tasks page</Link>.
+                    Export task <Link to={`/tasks/${snackbar.taskId}`} style={{ ...MESSAGE_LINK_STYLE, fontWeight: "bold" }}>#{snackbar.taskId}</Link> started successfully!
+                    You can check its progress here or on the <Link to="/tasks" style={MESSAGE_LINK_STYLE}>Tasks page</Link>.
                 </Alert>
             </Snackbar>
         </>

@@ -95,6 +95,8 @@ export interface MapLocation {
     label: string;
     /** Marker color (any CSS color). */
     color?: string;
+    /** Marker shape, a pin by default. */
+    shape?: MarkerShape;
 }
 
 export interface LocationMapProps {

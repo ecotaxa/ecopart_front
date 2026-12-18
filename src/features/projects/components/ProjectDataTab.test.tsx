@@ -489,4 +489,22 @@ describe('III. DATA TAB (ProjectDataTab)', () => {
             expect(await screen.findByText('QC tab with {"qcSampleIds":[1,2]}')).toBeInTheDocument();
         }, 15000);
     });
+
+    describe('CTD check', () => {
+        const linkedCtdColor = async () => {
+            await waitForGridText('UVP-1');
+            const cell = screen.getAllByRole('gridcell').find(c => c.getAttribute('data-field') === 'ctd_imported');
+            expect(cell).toHaveTextContent('NO');
+            return getComputedStyle(cell!.querySelector('p, span')!).color;
+        };
+
+        it('TC-P24 - a sample without CTD is flagged in red only while the project CTD check is on', async () => {
+            const { unmount } = renderTab();
+            expect(await linkedCtdColor()).toBe('rgb(211, 47, 47)');
+            unmount();
+
+            renderTab({ ctdCheck: false });
+            expect(await linkedCtdColor()).not.toBe('rgb(211, 47, 47)');
+        });
+    });
 });

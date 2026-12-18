@@ -1,5 +1,5 @@
 import {
-    Box, Container, Typography, Button, TextField, MenuItem,
+    Box, Typography, Button, TextField, MenuItem,
     Snackbar, Alert, Stack, IconButton, CircularProgress, Tooltip
 } from "@mui/material";
 
@@ -14,7 +14,8 @@ import TaskRetentionNote from "../components/TaskRetentionNote";
 import { useTasksTable } from "../hooks/useTasksTable";
 import type { Task } from "../api/projects.api";
 import { ACTIVE_TASK_DELETE_HINT, buildBaseTaskColumns, isDownloadableTask } from "../utils/taskColumns";
-import { pageContainerSx, pageHeaderSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
 
 /**
@@ -79,7 +80,7 @@ export default function TasksPage() {
     ];
 
     return (
-        <Container maxWidth="lg" sx={pageContainerSx}>
+        <AppPageContainer>
             <Box sx={{ ...pageHeaderSx, textAlign: "center" }}>
                 <Typography variant="h4" gutterBottom>My tasks</Typography>
             </Box>
@@ -179,6 +180,6 @@ export default function TasksPage() {
                     {snackbar.message}
                 </Alert>
             </Snackbar>
-        </Container>
+        </AppPageContainer>
     );
 }

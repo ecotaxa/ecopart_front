@@ -40,7 +40,7 @@ describe('export API', () => {
     it('POSTs the samples and the components of an archive recovery, and returns its task', async () => {
         const bodies = capture('/exports/archive');
         const request: ArchiveExportRequest = {
-            sample_ids: [101], export_types: ['metadata', 'lpm'], ecotaxa_exclude_not_living: false, format: 'tsv',
+            sample_ids: [101], export_types: ['metadata', 'lpm'], ecotaxa_exclude_not_living: false,
         };
 
         await expect(startArchiveExport(request)).resolves.toEqual(task);
@@ -51,7 +51,7 @@ describe('export API', () => {
         server.use(http.post('*/exports/archive', () => HttpResponse.json({ errors: ['Not allowed on project 2'] }, { status: 403 })));
 
         const error = await startArchiveExport({
-            sample_ids: [201], export_types: ['metadata'], ecotaxa_exclude_not_living: false, format: 'tsv',
+            sample_ids: [201], export_types: ['metadata'], ecotaxa_exclude_not_living: false,
         }).catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(ApiError);
         expect(error).toMatchObject({ status: 403, message: 'Not allowed on project 2' });

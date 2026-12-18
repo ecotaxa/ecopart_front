@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from "react-router-dom";
 import {
-    Alert, Box, Button, Container, Divider, LinearProgress, Stack, Tab, Tabs, Tooltip, Typography,
+    Alert, Box, Button, Divider, LinearProgress, Stack, Tab, Tabs, Tooltip, Typography,
 } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import InsertChartIcon from "@mui/icons-material/InsertChart";
@@ -10,7 +10,8 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 
 import { useAuthStore } from "@/features/auth";
 import SectionCard from "@/shared/components/SectionCard";
-import { pageContainerSx, pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import { pageHeaderSx, pageTabsSx } from "@/shared/layout/pageLayout";
+import AppPageContainer from "@/shared/layout/AppPageContainer";
 import ExploreFiltersPanel from "../components/ExploreFiltersPanel";
 import ExploreMap from "../components/ExploreMap";
 import SelectionCounters from "../components/SelectionCounters";
@@ -39,6 +40,7 @@ import {
     dateRangeError,
     modeOf,
     parseProjectIds,
+    privacyStatusesError,
     sampleTypesError,
     toBounds,
     toBoundsDraft,
@@ -135,6 +137,7 @@ export default function ExplorePage() {
     const draftBoundsError = boundsError(draft.bounds);
     const draftDateError = dateRangeError(draft.date_from, draft.date_to);
     const draftSampleTypesError = sampleTypesError(draft.sample_types);
+    const draftStatusError = privacyStatusesError(draft.privacy_statuses, draft.my_projects, isAuthenticated);
     const draftFilters = useMemo(() => (draftBoundsError ? null : toFilters(draft)), [draft, draftBoundsError]);
     // Only the location reaches the map: editing another criterion leaves it as it is.
     const draftBounds = useMemo(() => (draftBoundsError ? null : toBounds(draft.bounds)), [draft.bounds, draftBoundsError]);
@@ -146,7 +149,7 @@ export default function ExplorePage() {
     );
 
     const apply = () => {
-        if (!draftFilters || draftDateError || draftSampleTypesError) return;
+        if (!draftFilters || draftDateError || draftSampleTypesError || draftStatusError) return;
         setDrawing(false);
         setApplied(draftFilters);
         setFitRequest((count) => count + 1);
@@ -205,8 +208,7 @@ export default function ExplorePage() {
             : null;
 
     return (
-        // The width of the Projects page.
-        <Container maxWidth="lg" sx={pageContainerSx}>
+        <AppPageContainer>
             <Stack sx={{ ...pageHeaderSx, alignItems: "center" }}>
                 <Typography variant="h4" component="h1">Explore data</Typography>
             </Stack>
@@ -222,6 +224,7 @@ export default function ExplorePage() {
                         boundsError={draftBoundsError}
                         dateError={draftDateError}
                         sampleTypesError={draftSampleTypesError}
+                        statusError={draftStatusError}
                         dirty={dirty}
                         onApply={apply}
                         onClearAll={clearAll}
@@ -268,6 +271,13 @@ export default function ExplorePage() {
                     </Box>
 
                     {noSelectionHint}
+                    {data.classificationPending > 0 && (
+                        <Alert severity="info" variant="outlined" role="status" sx={{ mb: 3 }}>
+                            {data.classificationPending} sample{data.classificationPending === 1 ? " is" : "s are"} not in
+                            the selection yet: the Classification state filter waits for their EcoTaxa statistics, being
+                            read now. The selection completes by itself in a few minutes.
+                        </Alert>
+                    )}
 
                     {tab === "stats" && (
                         <SectionCard>
@@ -360,6 +370,6 @@ export default function ExplorePage() {
                     )}
                 </Grid>
             </Grid>
-        </Container>
+        </AppPageContainer>
     );
 }
