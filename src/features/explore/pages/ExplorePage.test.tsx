@@ -24,7 +24,7 @@ import { server } from '@/test/msw/server';
 import { ecotaxaHandler, exploreFixtures } from '@/test/msw/explore.handlers';
 import { loginAsUser, logoutUser } from '@/test/helpers/auth.helpers';
 import { ECOTAXA_POLL_MS } from '../hooks/useExploreData';
-import { createEmptyDraft, toFilters } from '../utils/exploreFilters';
+import { PRESSURE_FILTER_HELP, createEmptyDraft, toFilters } from '../utils/exploreFilters';
 import { readExploreSelection, saveExploreSelection } from '../utils/exportSelection';
 import ExplorePage from './ExplorePage';
 
@@ -366,7 +366,7 @@ describe('ExplorePage', () => {
         expect(link).toHaveAttribute('target', '_blank');
     });
 
-    it('applies a typed pressure range', async () => {
+    it('applies a typed pressure range, and says the data of the samples kept are not cut to it', async () => {
         const bodies: { filters: { pressure_range: [number, number] | null } | null }[] = [];
         server.events.on('request:start', async ({ request }) => {
             if (new URL(request.url).pathname === '/explore/selection') bodies.push(await request.clone().json());
@@ -375,6 +375,7 @@ describe('ExplorePage', () => {
         renderPage();
 
         const pressure = screen.getByRole('region', { name: 'Pressure' });
+        expect(within(pressure).getByLabelText(PRESSURE_FILTER_HELP)).toBeInTheDocument();
         const min = within(pressure).getByRole('textbox', { name: 'Min' });
         await user.clear(min);
         await user.type(min, '200');
