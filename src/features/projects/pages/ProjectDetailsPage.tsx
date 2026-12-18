@@ -302,6 +302,7 @@ export default function ProjectDetailsPage() {
                                     canSeeFigures={access.can.figures}
                                     canImport={access.can.import}
                                     canManage={access.can.manage}
+                                    ctdCheck={project?.ctd_check !== false}
                                     hiddenDataNotice={hiddenDataNotice}
                                 />
                             )}
