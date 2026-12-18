@@ -143,6 +143,9 @@ export async function getOrganisations(): Promise<string[]> {
 export interface RorSuggestion {
     ror_id: string;
     name: string;
+    /** Where it is in ROR, to tell apart organisations of the same name; null when unknown. */
+    country_name: string | null;
+    city: string | null;
 }
 
 /** Shortest text searched in ROR (the backend refuses less). */

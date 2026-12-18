@@ -3,7 +3,7 @@ import { Autocomplete, Box, CircularProgress, TextField, Typography, createFilte
 import { useQuery } from "@tanstack/react-query";
 
 import { useOrganisations } from "@/shared/api/referenceData.hooks";
-import { ROR_SUGGESTION_MIN_LENGTH, suggestRorOrganisations } from "@/shared/api/referenceData.api";
+import { ROR_SUGGESTION_MIN_LENGTH, suggestRorOrganisations, type RorSuggestion } from "@/shared/api/referenceData.api";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 
 interface OrganisationAutocompleteProps {
@@ -14,10 +14,33 @@ interface OrganisationAutocompleteProps {
     required?: boolean;
 }
 
-/** A suggestion: a known organisation, or one found in ROR (with its id). */
+/** A suggestion: a known organisation, or one found in ROR (with its id and where it is). */
 interface OrganisationOption {
     name: string;
     ror_id?: string;
+    /** Shown after the name of a ROR organisation, to tell it apart from those of the same name. */
+    place?: string;
+}
+
+const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
+/**
+ * The ROR suggestions with their country, preceded by the city when a suggestion of the same name is
+ * in the same country ("St Mary's Hospital", London or Manchester), followed by the ROR id when it is in
+ * the same city too (a few ROR organisations, e.g. two "Razi Hospital" in Tehran).
+ */
+function rorOptions(suggestions: RorSuggestion[]): OrganisationOption[] {
+    return suggestions.map((suggestion) => {
+        const sameCountry = suggestions.filter((other) => other !== suggestion
+            && sameName(other.name, suggestion.name) && other.country_name === suggestion.country_name);
+        const sameCity = sameCountry.some((other) => other.city === suggestion.city);
+        const place = [
+            sameCountry.length > 0 ? suggestion.city : null,
+            suggestion.country_name,
+            sameCity ? `ROR ${suggestion.ror_id}` : null,
+        ].filter(Boolean).join(", ");
+        return { name: suggestion.name, ror_id: suggestion.ror_id, place: place || undefined };
+    });
 }
 
 // The default filter of MUI: the names containing the text, without case or accents.
@@ -30,8 +53,9 @@ const knownMatches = (known: string[], text: string) =>
 /**
  * Organisation field of the sign-up form, the profile and the admin user creation: the known
  * organisations are suggested, any other name can be typed. When no known organisation contains the
- * text, ROR is searched: picking one of its organisations saves its official name, which gives the
- * organisation its ROR id. ROR down or slow only leaves the free text.
+ * text, ROR is searched: its organisations are listed with their country (and city or ROR id when
+ * needed to tell homonyms apart); picking one saves its official name, which gives the organisation
+ * its ROR id when that name is unique in ROR. ROR down or slow only leaves the free text.
  */
 export function OrganisationAutocomplete({ value, onChange, label, required }: OrganisationAutocompleteProps) {
     // An empty list on failure leaves the free text input usable.
@@ -56,7 +80,7 @@ export function OrganisationAutocomplete({ value, onChange, label, required }: O
     const rorShown = localOptions.length === 0 && searchRor && searched === text;
     const options: OrganisationOption[] = localOptions.length > 0
         ? localOptions.map((name) => ({ name }))
-        : rorShown ? (ror.data ?? []).map(({ name, ror_id }) => ({ name, ror_id })) : [];
+        : rorShown ? rorOptions(ror.data ?? []) : [];
     const loading = loadingKnown || (localOptions.length === 0 && text.length >= ROR_SUGGESTION_MIN_LENGTH
         && (searched !== text || (searchRor && ror.isFetching)));
 
@@ -69,6 +93,17 @@ export function OrganisationAutocomplete({ value, onChange, label, required }: O
             filterOptions={(shown) => shown}
             getOptionLabel={(option) => (typeof option === "string" ? option : option.name)}
             getOptionKey={(option) => (typeof option === "string" ? option : option.ror_id ?? option.name)}
+            // Picking one fills the field with its name only: the place is not part of it.
+            renderOption={({ key, ...props }, option) => (
+                <li key={key} {...props}>
+                    {option.name}
+                    {option.place && (
+                        <Typography component="span" variant="body2" color="text.secondary">
+                            {`, ${option.place}`}
+                        </Typography>
+                    )}
+                </li>
+            )}
             groupBy={(option) => (option.ror_id ? "Found in ROR" : "")}
             renderGroup={(params) => (
                 <li key={params.key}>
