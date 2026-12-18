@@ -50,8 +50,10 @@ export default function ExportSelectionRecap({ saved, projects, selection, summa
     const criteria = describeCriteria(saved.filters, projects);
     const notAllowed = selection?.left_out.not_allowed;
     const notValidated = selection?.left_out.not_validated.nb_samples ?? 0;
+    // Not among the samples matching the criteria: their classification state is not known yet.
+    const classificationPending = selection?.left_out.classification_pending?.nb_samples ?? 0;
     const exportable = selection?.binned.sample_ids.length ?? 0;
-    const leftOut = selection !== undefined && selection.nb_samples > exportable;
+    const leftOut = selection !== undefined && (selection.nb_samples > exportable || classificationPending > 0);
     const selectedAt = formatDateTime(saved.selected_at);
 
     return (
@@ -109,6 +111,12 @@ export default function ExportSelectionRecap({ saved, projects, selection, summa
                         {notValidated > 0 && (
                             <Typography variant="body2" sx={{ mt: 1 }}>
                                 {samplesWord(notValidated)} {notValidated === 1 ? "has" : "have"} not passed visual QC yet.
+                            </Typography>
+                        )}
+                        {classificationPending > 0 && (
+                            <Typography variant="body2" sx={{ mt: 1 }}>
+                                {formatCount(classificationPending)} more sample{classificationPending === 1 ? "" : "s"} may match the Classification state criterion: their
+                                EcoTaxa statistics are being read. Open this page again in a few minutes to include them.
                             </Typography>
                         )}
                     </Alert>

@@ -198,6 +198,11 @@ export interface ExploreSelectionPart {
 export interface ExploreSelectionResponse {
     all: ExploreSelectionPart;
     exportable: ExploreSelectionPart;
+    /**
+     * Samples the Classification state filter leaves out for now: their EcoTaxa statistics are
+     * being read in the background, a later call counts them (absent on an older backend).
+     */
+    classification_pending?: number;
 }
 
 /** The samples one export route accepts, with what the Export selection page needs to describe and size the export. */
@@ -229,6 +234,8 @@ export interface ExploreExportSelection {
     left_out: {
         not_allowed: { nb_samples: number; projects: ExploreProjectRow[] };
         not_validated: { nb_samples: number };
+        /** Left out by the Classification state filter until their EcoTaxa statistics are read (absent on an older backend). */
+        classification_pending?: { nb_samples: number };
     };
 }
 

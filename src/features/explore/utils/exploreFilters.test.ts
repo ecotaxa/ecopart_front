@@ -7,6 +7,8 @@ import {
     dateRangeError,
     modeOf,
     parseProjectIds,
+    privacyStatusesError,
+    rangeOrNull,
     sampleTypesError,
     timeBinIndex,
     toBoundsDraft,
@@ -39,6 +41,22 @@ describe('exploreFilters', () => {
         expect(modeOf(['depth', 'time'])).toBe('all');
         expect(modeOf(['depth'])).toBe('depth');
         expect(modeOf(['time'])).toBe('time');
+    });
+
+    it('reads a slider range spanning the whole slider as no criterion', () => {
+        expect(rangeOrNull([0, 6000], [0, 6000])).toBeNull();
+        expect(rangeOrNull([0, 24], [0, 24])).toBeNull();
+        expect(rangeOrNull([0, 5990], [0, 6000])).toEqual([0, 5990]);
+        expect(rangeOrNull([0.5, 24], [0, 24])).toEqual([0.5, 24]);
+    });
+
+    it('needs a status, or "Also my projects" once logged in', () => {
+        expect(privacyStatusesError(['open'], false, true)).toBeNull();
+        expect(privacyStatusesError([], true, true)).toBeNull();
+        expect(privacyStatusesError([], false, true)).toBe('Check at least one status, or "Also my projects, whatever their status".');
+        // "My projects" is not offered to an anonymous visitor: its value does not count.
+        expect(privacyStatusesError([], true, false)).toBe('Check at least one status.');
+        expect(privacyStatusesError(['private'], true, false)).toBeNull();
     });
 
     it('accepts an empty or a complete location, nothing in between', () => {

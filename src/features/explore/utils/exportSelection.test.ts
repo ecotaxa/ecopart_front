@@ -181,7 +181,7 @@ describe('exportSelection', () => {
                 { label: 'Sample', values: ['Name tara', 'Name ge_'] },
                 { label: 'Time', values: ['06:00 to 18:30 UTC'] },
                 { label: 'Pressure', values: ['0 to 1000 dbar'] },
-                { label: 'Status', values: ['Public', 'Open', 'My projects'] },
+                { label: 'Status', values: ['Public', 'Open', 'Also my projects, whatever their status'] },
                 {
                     label: 'CTD · EcoTaxa',
                     values: ['Linked to CTD data', 'Imported in EcoTaxa', 'Not living categories excluded', 'Fully validated samples'],

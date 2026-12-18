@@ -16,7 +16,7 @@ import {
     type ExploreSampleType,
     type ExploreSizeClasses,
 } from "../types/explore.types";
-import { DEFAULT_AGGREGATION, PRESSURE_BIN, PRIVACY_LABELS, TIME_BIN, createEmptyDraft, toFilters } from "./exploreFilters";
+import { DEFAULT_AGGREGATION, MY_PROJECTS_LABEL, PRESSURE_BIN, PRIVACY_LABELS, TIME_BIN, createEmptyDraft, toFilters } from "./exploreFilters";
 
 // ============================================================================
 // The selection handed over by Explore
@@ -193,7 +193,7 @@ export function describeCriteria(filters: ExploreFilters, projects: readonly Exp
     add("Pressure", [filters.pressure_range && `${filters.pressure_range[0]} to ${filters.pressure_range[1]} dbar`]);
     add("Status", [
         ...PRIVACY_STATUSES.filter((status) => filters.privacy_statuses.includes(status)).map((status) => PRIVACY_LABELS[status]),
-        filters.my_projects && "My projects",
+        filters.my_projects && MY_PROJECTS_LABEL,
     ]);
     add("CTD · EcoTaxa", [
         filters.ctd_only && "Linked to CTD data",
