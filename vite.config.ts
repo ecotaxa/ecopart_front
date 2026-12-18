@@ -122,6 +122,13 @@ export default defineConfig(({ mode }) => {
                     }
                 },
 
+                // Organisation APIs (admin ORGANISATIONS tab, EDMO and ROR searches).
+                // Not a client-side route, so everything is proxied.
+                "/organisations": {
+                    target: backendUrl,
+                    changeOrigin: true,
+                },
+
                 // OpenStreetMap coast of the maps, once zoomed in (GET /map/land, /map/land/:level).
                 "/map/land": {
                     target: backendUrl,

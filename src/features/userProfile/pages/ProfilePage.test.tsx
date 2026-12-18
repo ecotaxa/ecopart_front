@@ -108,6 +108,32 @@ describe('ProfilePage - Ecopart Tab (Functional)', () => {
         expect(await screen.findByText(/Profile updated successfully/i)).toBeInTheDocument();
     }, 20000);
 
+    // TC-E4b: the saved organisation is the one the backend gives back (official EDMO/ROR name)
+    it('TC-E4b: shows the organisation name saved by the backend, not the text typed', async () => {
+        const user = userEvent.setup({ delay: null });
+        let sent: Partial<{ organisation: string }> = {};
+        server.use(
+            http.patch('*/users/:id', async ({ request }) => {
+                sent = (await request.json()) as Partial<{ organisation: string }>;
+                return HttpResponse.json({
+                    user_id: 1, first_name: 'John', last_name: 'Doe', email: 'john@doe.com',
+                    organisation: 'Villefranche Sea Institute', country: 'FR', user_planned_usage: 'Scientific Research',
+                });
+            })
+        );
+        renderWithRouter(<ProfilePage />);
+        await screen.findByRole('heading', { name: /Profile/i });
+
+        const organisationInput = screen.getByRole('combobox', { name: /Organisation/i });
+        await user.clear(organisationInput);
+        await user.type(organisationInput, 'villefranche sea institute');
+        await user.click(screen.getByRole('button', { name: /SAVE/i }));
+
+        expect(await screen.findByText(/Profile updated successfully/i)).toBeInTheDocument();
+        expect(sent.organisation).toBe('villefranche sea institute');
+        await waitFor(() => expect(organisationInput).toHaveValue('Villefranche Sea Institute'));
+    }, 20000);
+
     // TC-E5: Update Profile - API Error
     it('TC-E5: should display error message if update fails', async () => {
         const user = userEvent.setup({ delay: null });
