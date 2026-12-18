@@ -23,6 +23,7 @@ import {
     HOUR_LIMITS,
     MY_PROJECTS_LABEL,
     PRIVACY_LABELS,
+    PRESSURE_FILTER_HELP,
     PRESSURE_LIMITS,
     SAMPLE_TYPE_LABELS,
     rangeOrNull,
@@ -335,7 +336,11 @@ export default function ExploreFiltersPanel({
                 <HourRange value={draft.hour_range} onChange={(range) => onChange({ hour_range: rangeOrNull(range, HOUR_LIMITS) })} />
             </FilterSection>
 
-            <FilterSection title="Pressure" onClear={() => onChange({ pressure_range: null })}>
+            <FilterSection
+                title="Pressure"
+                info={<InfoTooltip title={PRESSURE_FILTER_HELP} />}
+                onClear={() => onChange({ pressure_range: null })}
+            >
                 <PressureRange value={draft.pressure_range} onChange={(range) => onChange({ pressure_range: rangeOrNull(range, PRESSURE_LIMITS) })} />
             </FilterSection>
 

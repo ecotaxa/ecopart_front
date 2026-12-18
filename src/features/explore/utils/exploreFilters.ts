@@ -151,6 +151,9 @@ export function parseProjectIds(param: string | null): number[] {
 }
 
 /** The "My projects" criterion: it adds the user's projects to the checked statuses, it never narrows them. */
+export const PRESSURE_FILTER_HELP =
+    "Keeps the samples with measurements in this range, depth profiles and time series alike. Their data stay whole: the graphs and exports are not cut to the range.";
+
 export const MY_PROJECTS_LABEL = "Also my projects, whatever their status";
 
 export const SAMPLE_TYPE_LABELS: Record<ExploreSampleType, string> = {
