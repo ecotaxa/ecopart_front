@@ -85,7 +85,7 @@ export type ProjectQcWarningCode =
     | "samples_not_backed_up"
     | "samples_without_ctd"
     | "coordinates_mismatches"
-    | "samples_on_land"
+    | "samples_below_seafloor"
     | "instrument_parameter_mismatches"
     | "object_size_mismatches"
     | "suspicious_dates"

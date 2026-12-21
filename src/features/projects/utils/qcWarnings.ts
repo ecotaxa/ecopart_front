@@ -11,8 +11,8 @@ export function qcWarningLabel({ code, nb_samples }: ProjectQcWarning): string {
             return `Missing ${pluralize(nb_samples ?? 0, "CTD file")}`;
         case "coordinates_mismatches":
             return `Mismatch ${samples} GPS coordinates`;
-        case "samples_on_land":
-            return `${samples} on land`;
+        case "samples_below_seafloor":
+            return `${samples} deeper than the sea floor`;
         case "instrument_parameter_mismatches":
             return `Mismatch in instrument parameters (${samples})`;
         case "object_size_mismatches":
@@ -44,7 +44,7 @@ export const SAMPLE_QC_WARNING_CODES = [
     "samples_not_backed_up",
     "samples_without_ctd",
     "coordinates_mismatches",
-    "samples_on_land",
+    "samples_below_seafloor",
     "instrument_parameter_mismatches",
     "object_size_mismatches",
     "suspicious_dates",
@@ -72,8 +72,8 @@ export function qcWarningSamplesDescription(code: SampleQcWarningCode): string {
             return "without an imported CTD file";
         case "coordinates_mismatches":
             return "whose metadata and CTD positions are more than 5 km apart";
-        case "samples_on_land":
-            return "whose position is on land";
+        case "samples_below_seafloor":
+            return "deeper than the sea floor at their position, or on land";
         case "instrument_parameter_mismatches":
             return "with other instrument parameters than the rest of the project";
         case "object_size_mismatches":

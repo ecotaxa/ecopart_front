@@ -53,15 +53,19 @@ export interface ProjectStatsMapSample {
     use_ctd_coordinates: boolean;
     /** Both positions are known and more than 5 km apart. */
     coordinates_mismatch: boolean;
-    /** The position used is on land (Natural Earth 1:10m), more than 2 km from the sea or a lake. */
-    on_land: boolean;
+    /** Depth reached by the sample, from its maximum pressure; null when unknown. */
+    max_depth_m: number | null;
+    /** Deepest GEBCO sea floor within 2 km of the position used: 0 on land, null when unknown (lakes). */
+    seafloor_depth_m: number | null;
+    /** On land, or deeper than the sea floor by more than 10 m and 5 %. */
+    below_seafloor: boolean;
 }
 
 export interface ProjectStatsMap {
     samples: ProjectStatsMapSample[];
     nb_samples_without_ctd: number;
     nb_coordinates_mismatches: number;
-    nb_samples_on_land: number;
+    nb_samples_below_seafloor: number;
 }
 
 export interface PressureHistogramBin {
