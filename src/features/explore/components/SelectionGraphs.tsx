@@ -16,6 +16,7 @@ import type {
     ExploreEcoTaxaGraphs, ExploreGraphs, ExploreSampleType, ExploreSizeClasses, GraphDataset, ProfileSeries, TimeScale, ValueScale,
 } from "../types/explore.types";
 import { PRESSURE_BIN, TIME_BIN, timeBinIndex } from "../utils/exploreFilters";
+import { PARTICLE_VOCABULARY, TAXA_VOCABULARY, vocabularyUrl, vocabularyUrn, type ParameterVocabulary } from "../utils/parameterVocabulary";
 import type { SamplePopup } from "../utils/samplePopup";
 import BoundedNumberField from "./BoundedNumberField";
 import ProfileChart, { type ChartAxis, type ChartSeries } from "./ProfileChart";
@@ -133,6 +134,30 @@ function cardText(id: GraphId, mode: ExploreSampleType) {
         case "ecotaxa":
             return { title: depth ? "EcoTaxa concentrations" : "EcoTaxa classification", picker: "Selected taxa", scale: depth ? "Scale concentrations" : "Scale data" };
     }
+}
+
+/** Controlled vocabulary of the graphs matched with a term; the CTD variables are not yet. */
+const GRAPH_VOCABULARY: Partial<Record<GraphId, ParameterVocabulary>> = {
+    abundance: PARTICLE_VOCABULARY,
+    biovolume: PARTICLE_VOCABULARY,
+    ecotaxa: TAXA_VOCABULARY,
+};
+
+/** The terms describing the measure of a graph, linked to the NERC Vocabulary Server. */
+function VocabularyLinks({ vocabulary }: { vocabulary: ParameterVocabulary }) {
+    return (
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1.5 }}>
+            Controlled vocabulary:{" "}
+            {[vocabulary.parameter, vocabulary.group].map((term, index) => (
+                <span key={term.code}>
+                    {index > 0 && " · "}
+                    {term.label}{" ("}
+                    <Link href={vocabularyUrl(term)} target="_blank" rel="noopener noreferrer">{vocabularyUrn(term)}</Link>
+                    {")"}
+                </span>
+            ))}
+        </Typography>
+    );
 }
 
 const formatDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -278,6 +303,7 @@ const GraphCard = memo(function GraphCard({
     id, mode, dataset, settings, onSettingsChange, onReset, onClose, extra, header, sizeClasses = "reduced", sampleDetails, notes,
 }: GraphCardProps) {
     const text = cardText(id, mode);
+    const vocabulary = GRAPH_VOCABULARY[id];
     const keys = dataset?.keys ?? NO_KEYS;
     const selected = useMemo(
         () => (settings.selected ?? defaultSelection(id, keys)).filter((key) => keys.includes(key)),
@@ -317,6 +343,8 @@ const GraphCard = memo(function GraphCard({
                     </Tooltip>
                 </Box>
             </Stack>
+
+            {vocabulary && <VocabularyLinks vocabulary={vocabulary} />}
 
             {notes && notes.length > 0 && (
                 <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>

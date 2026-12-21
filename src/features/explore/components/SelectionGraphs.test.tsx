@@ -60,6 +60,24 @@ describe('SelectionGraphs', () => {
         expect(card('EcoTaxa concentrations')).toBeInTheDocument();
     });
 
+    it('links the particle and EcoTaxa graphs to their controlled vocabulary', () => {
+        render(<SelectionGraphs {...BASE_PROPS} mode="depth" graphs={graphs} />);
+
+        const terms = (name: string) => within(card(name)).queryAllByRole('link', { name: /^SDN:/ })
+            .map((link) => [link.textContent, link.getAttribute('href')]);
+        const particles = [
+            ['SDN:P02::ABAG', 'https://vocab.nerc.ac.uk/collection/P02/current/ABAG/'],
+            ['SDN:P03::G015', 'https://vocab.nerc.ac.uk/collection/P03/current/G015/'],
+        ];
+        expect(terms('Particles abundance')).toEqual(particles);
+        expect(terms('Particles biovolume')).toEqual(particles);
+        expect(terms('EcoTaxa concentrations')).toEqual([
+            ['SDN:P02::ZATX', 'https://vocab.nerc.ac.uk/collection/P02/current/ZATX/'],
+            ['SDN:P03::B070', 'https://vocab.nerc.ac.uk/collection/P03/current/B070/'],
+        ]);
+        expect(terms('CTD data')).toEqual([]);
+    });
+
     it('uses the time series wording and time scale on the time page', () => {
         render(<SelectionGraphs {...BASE_PROPS} mode="time" graphs={graphs} onSumChildTaxaChange={vi.fn()} comingSoon={[]} />);
 
