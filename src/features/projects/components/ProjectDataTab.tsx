@@ -1,5 +1,5 @@
 import React from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import {
     Box, Typography, Button, Divider, Snackbar, Alert, Stack, Tooltip, LinearProgress, Link, MenuItem, TextField
 } from "@mui/material";
@@ -47,6 +47,7 @@ const ecoTaxaDeleteInfoContent = (
 import { UVP_SEARCH_ATTRIBUTES, useProjectDataTab, type UvpSearchAttribute } from "../hooks/useProjectDataTab";
 import type { EcoTaxaSampleData, SampleData, CtdSampleData } from "../api/projects.api";
 import { buildPageSizeOptions } from "@/shared/utils/pageSizeOptions";
+import { isSampleQcWarningCode, qcWarningSamplesDescription, QC_WARNING_PARAM } from "../utils/qcWarnings";
 
 interface ProjectDataTabProps {
     projectId: number;
@@ -96,6 +97,15 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
     canImport = true,
     canManage = true,
 }) => {
+    // A warning of the STATS tab links here with ?qc=<warning>: only its samples are listed.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const qcParam = searchParams.get(QC_WARNING_PARAM);
+    const qcWarning = isSampleQcWarningCode(qcParam) ? qcParam : null;
+    const showAllSamples = () => setSearchParams((params) => {
+        const next = new URLSearchParams(params);
+        next.delete(QC_WARNING_PARAM);
+        return next;
+    });
     const {
         uvpSamples, loadingUvp, totalUvpRows, uvpPaginationModel, setUvpPaginationModel,
         uvpGridProps, uvpServerColumns,
@@ -117,7 +127,7 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
         selectedUvpSampleIds,
         buildEcoTaxaSampleUrl,
         snackbar, closeSnackbar
-    } = useProjectDataTab(projectId, { withLinkedSamples: canImport });
+    } = useProjectDataTab(projectId, { withLinkedSamples: canImport, qcWarning });
     const navigate = useNavigate();
 
     // --- DATAGRID COLUMNS DEFINITIONS ---
@@ -229,6 +239,16 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
                     </Typography>
                 </Box>
 
+                {qcWarning && (
+                    <Alert
+                        severity="info"
+                        sx={{ mb: 2 }}
+                        action={<Button color="inherit" size="small" onClick={showAllSamples}>SHOW ALL SAMPLES</Button>}
+                    >
+                        Only the samples {qcWarningSamplesDescription(qcWarning)} are listed, as the STATS tab counts them.
+                    </Alert>
+                )}
+
                 {(totalUvpRows > 0 || uvpSearchText !== "") && (
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2 }}>
                         <TextField
@@ -280,6 +300,7 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
                         loadingUvp ? "Loading UVP samples..."
                             : uvpError ? `Failed to load UVP samples (${uvpError})`
                                 : uvpSearchText.trim() !== "" ? "No sample matches the search."
+                                    : qcWarning ? "No sample left for this warning."
                                     : "No samples imported.",
                         !loadingUvp && !!uvpError
                     )

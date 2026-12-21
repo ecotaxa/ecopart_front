@@ -2,6 +2,7 @@ import { Typography } from "@mui/material";
 
 import type { ProjectStatsRawBackup } from "../../api/projectStats.api";
 import StatWarning, { StatWarnings } from "./StatWarning";
+import { qcWarningSamplesPath } from "../../utils/qcWarnings";
 import StatsSection from "./StatsSection";
 import { formatElapsed, formatUtcDay, pluralize } from "./statsFormat";
 
@@ -15,7 +16,8 @@ export default function ProjectRawBackupSection({ rawBackup, projectId }: { rawB
                 <StatWarnings>
                     <StatWarning
                         label="Samples imported without raw backup"
-                        to={`/projects/${projectId}/backup`}
+                        // Never backed up: every sample is missing, the BACKUP tab is the place to go.
+                        to={last ? qcWarningSamplesPath(projectId, "samples_not_backed_up") : `/projects/${projectId}/backup`}
                         hint={last
                             ? `${pluralize(missing, "sample")} imported since the last backup: run a backup from the BACKUP tab.`
                             : "The raw project has never been backed up: run a backup from the BACKUP tab."}

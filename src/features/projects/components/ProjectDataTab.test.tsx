@@ -490,3 +490,40 @@ describe('III. DATA TAB (ProjectDataTab)', () => {
         }, 15000);
     });
 });
+
+describe('ProjectDataTab - samples of a STATS warning', () => {
+    beforeEach(() => {
+        vi.mocked(searchProjectSamples).mockResolvedValue({ samples: [], search_info: { total: 0, page: 1, limit: 10 } } as never);
+        vi.mocked(searchProjectEcoTaxaSamples).mockResolvedValue({ samples: [], search_info: { total: 0, page: 1, limit: 10 } } as never);
+        vi.mocked(searchProjectCtdSamples).mockResolvedValue([] as never);
+    });
+    afterEach(() => vi.clearAllMocks());
+
+    const renderAt = (url: string) => render(
+        <MemoryRouter initialEntries={[url]}>
+            <Routes><Route path="/projects/:projectId/data" element={<ProjectDataTab projectId={77} />} /></Routes>
+        </MemoryRouter>,
+    );
+    const lastFilters = () => vi.mocked(searchProjectSamples).mock.calls.at(-1)?.[1].filters;
+
+    it('TC-P-QC1 - ?qc=<warning> lists only its samples, and SHOW ALL SAMPLES lists them all again', async () => {
+        const user = userEvent.setup();
+        renderAt('/projects/77/data?qc=object_size_mismatches');
+
+        expect(await screen.findByText(/Only the samples with objects outside the size classes of the instrument are listed/i)).toBeInTheDocument();
+        await waitFor(() => expect(lastFilters()).toEqual([{ field: 'qc_warning', operator: '=', value: 'object_size_mismatches' }]));
+        expect(screen.getByText('No sample left for this warning.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'SHOW ALL SAMPLES' }));
+        await waitFor(() => expect(lastFilters()).toEqual([]));
+        expect(screen.queryByText(/Only the samples/i)).not.toBeInTheDocument();
+    }, 15000);
+
+    it('TC-P-QC2 - an unknown or project-wide warning is ignored', async () => {
+        renderAt('/projects/77/data?qc=time_span_over_a_year');
+
+        await waitFor(() => expect(searchProjectSamples).toHaveBeenCalled());
+        expect(lastFilters()).toEqual([]);
+        expect(screen.queryByText(/Only the samples/i)).not.toBeInTheDocument();
+    }, 15000);
+});

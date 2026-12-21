@@ -5,6 +5,7 @@ import LocationOnIcon from "@mui/icons-material/LocationOn";
 import { PolarMap, type MapPoint } from "@/shared/components/map";
 import type { ProjectStatsMap } from "../../api/projectStats.api";
 import StatWarning, { StatWarnings } from "./StatWarning";
+import { qcWarningSamplesPath } from "../../utils/qcWarnings";
 import StatsSection from "./StatsSection";
 import { pluralize } from "./statsFormat";
 
@@ -83,21 +84,21 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                     {map.nb_samples_without_ctd > 0 && (
                         <StatWarning
                             label={`Missing ${pluralize(map.nb_samples_without_ctd, "CTD file")}`}
-                            to={`/projects/${projectId}/import`}
+                            to={qcWarningSamplesPath(projectId, "samples_without_ctd")}
                             hint="Samples without an imported CTD file: import them from the IMPORT tab."
                         />
                     )}
                     {map.nb_coordinates_mismatches > 0 && (
                         <StatWarning
                             label={`Mismatch ${pluralize(map.nb_coordinates_mismatches, "sample")} GPS coordinates`}
-                            to={`/projects/${projectId}/data`}
+                            to={qcWarningSamplesPath(projectId, "coordinates_mismatches")}
                             hint="The position of the sample metadata and the one read from its CTD file are more than 5 km apart."
                         />
                     )}
                     {map.nb_samples_on_land > 0 && (
                         <StatWarning
                             label={`${pluralize(map.nb_samples_on_land, "sample")} on land`}
-                            to={`/projects/${projectId}/data`}
+                            to={qcWarningSamplesPath(projectId, "samples_on_land")}
                             hint="The position used is on land, more than 2 km from the sea or a lake (Natural Earth 1:10m): check the coordinates of these samples."
                         />
                     )}

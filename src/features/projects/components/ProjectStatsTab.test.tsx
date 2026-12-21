@@ -97,22 +97,22 @@ describe('ProjectStatsTab', () => {
         expect(screen.queryByRole('button', { name: /LINK PROJECT/i })).not.toBeInTheDocument();
     }, 15000);
 
-    // TC-S10: every warning leads where to act on it
-    it('TC-S10: links each warning to the tab where to act, the classification one to the EcoTaxa project', async () => {
+    // TC-S10: a warning about some samples lists them in the DATA tab, the others lead where to act
+    it('TC-S10: links each sample warning to its samples in the DATA tab, the others to the tab where to act, the classification one to the EcoTaxa project', async () => {
         answerStats(makeProjectStatsFixture());
         renderTab({ ecoTaxaProjectUrl: 'https://ecotaxa.obs-vlfr.fr/prj/20092' });
 
-        expect(await screen.findByRole('link', { name: /Samples imported without raw backup/i })).toHaveAttribute('href', '/projects/101/backup');
-        expect(screen.getByRole('link', { name: /Missing 1 CTD file/i })).toHaveAttribute('href', '/projects/101/import');
-        expect(screen.getByRole('link', { name: /Mismatch 1 sample GPS coordinates/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /1 sample on land/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /Mismatch in instrument parameters/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /Mismatch instrument specification/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /^Suspicious time range$/i })).toHaveAttribute('href', '/projects/101/data');
+        expect(await screen.findByRole('link', { name: /Samples imported without raw backup/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_not_backed_up');
+        expect(screen.getByRole('link', { name: /Missing 1 CTD file/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_without_ctd');
+        expect(screen.getByRole('link', { name: /Mismatch 1 sample GPS coordinates/i })).toHaveAttribute('href', '/projects/101/data?qc=coordinates_mismatches');
+        expect(screen.getByRole('link', { name: /1 sample on land/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_on_land');
+        expect(screen.getByRole('link', { name: /Mismatch in instrument parameters/i })).toHaveAttribute('href', '/projects/101/data?qc=instrument_parameter_mismatches');
+        expect(screen.getByRole('link', { name: /Mismatch instrument specification/i })).toHaveAttribute('href', '/projects/101/data?qc=object_size_mismatches');
+        expect(screen.getByRole('link', { name: /^Suspicious time range$/i })).toHaveAttribute('href', '/projects/101/data?qc=suspicious_dates');
         expect(screen.getByRole('link', { name: /project longer than a year/i })).toHaveAttribute('href', '/projects/101/metadata');
-        expect(screen.getByRole('link', { name: /Suspicious pressure range/i })).toHaveAttribute('href', '/projects/101/data');
+        expect(screen.getByRole('link', { name: /Suspicious pressure range/i })).toHaveAttribute('href', '/projects/101/data?qc=suspicious_pressures');
         expect(screen.getByRole('link', { name: /Unfiltered UVP5HD project/i })).toHaveAttribute('href', '/projects/101/metadata');
-        expect(screen.getByRole('link', { name: /3 samples not imported in EcoTaxa/i })).toHaveAttribute('href', '/projects/101/import');
+        expect(screen.getByRole('link', { name: /3 samples not imported in EcoTaxa/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_not_imported_in_ecotaxa');
         const classification = screen.getByRole('link', { name: /Classification uncompleted/i });
         expect(classification).toHaveAttribute('href', 'https://ecotaxa.obs-vlfr.fr/prj/20092');
         expect(classification).toHaveAttribute('target', '_blank');
