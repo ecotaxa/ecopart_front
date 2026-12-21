@@ -9,6 +9,7 @@ import ScheduleIcon from "@mui/icons-material/Schedule";
 import { chartColorAt } from "@/shared/utils/chartColors";
 import type { ProjectStatsAcquisitionFrequency, ProjectStatsSamples } from "../../api/projectStats.api";
 import StatWarning, { StatWarnings } from "./StatWarning";
+import { qcWarningSamplesPath } from "../../utils/qcWarnings";
 import { formatDepth, formatFrequency, formatSize, formatUtcMonth, pluralize } from "./statsFormat";
 
 const NONE = "—";
@@ -57,14 +58,13 @@ export default function ProjectSamplesSummary({ samples, projectId }: { samples:
     const { sample_types, pressure_range, size_range, time_range, max_pressure_histogram } = samples;
     // An older backend does not send it yet.
     const acquisition_frequencies = samples.acquisition_frequencies ?? [];
-    const dataTab = `/projects/${projectId}/data`;
     const warnings = [
         samples.nb_instrument_parameter_mismatches > 0 && (
             <StatWarning
                 key="instrument"
                 label="Mismatch in instrument parameters"
                 hint={`${pluralize(samples.nb_instrument_parameter_mismatches, "sample")} acquired or processed with other instrument parameters (serial number, calibration, image volume, pixel size, gain, threshold, exposure) than the rest of the project.`}
-                to={dataTab}
+                to={qcWarningSamplesPath(projectId, "instrument_parameter_mismatches")}
             />
         ),
         samples.nb_object_size_mismatches > 0 && (
@@ -72,7 +72,7 @@ export default function ProjectSamplesSummary({ samples, projectId }: { samples:
                 key="sizes"
                 label="Mismatch instrument specification"
                 hint={`${pluralize(samples.nb_object_size_mismatches, "sample")} with objects outside the size classes of the instrument: check their calibration (Aa, exp) and pixel size.`}
-                to={dataTab}
+                to={qcWarningSamplesPath(projectId, "object_size_mismatches")}
             />
         ),
         samples.nb_suspicious_dates > 0 && (
@@ -80,7 +80,7 @@ export default function ProjectSamplesSummary({ samples, projectId }: { samples:
                 key="dates"
                 label="Suspicious time range"
                 hint={`${pluralize(samples.nb_suspicious_dates, "sample")} dated before 2008, in the future, or with an unreadable date.`}
-                to={dataTab}
+                to={qcWarningSamplesPath(projectId, "suspicious_dates")}
             />
         ),
         samples.time_span_over_a_year && (
@@ -96,7 +96,7 @@ export default function ProjectSamplesSummary({ samples, projectId }: { samples:
                 key="pressures"
                 label="Suspicious pressure range"
                 hint={`${pluralize(samples.nb_suspicious_pressures, "sample")} starting above -5 dbar, deeper than 6500 dbar, or without a positive maximum pressure.`}
-                to={dataTab}
+                to={qcWarningSamplesPath(projectId, "suspicious_pressures")}
             />
         ),
         samples.unfiltered_uvp5hd && (

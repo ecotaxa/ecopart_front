@@ -26,6 +26,7 @@ import { confirmDialog } from "@/shared/confirm/confirm.store";
 import { ConfirmWarningMessage } from "@/shared/components/ConfirmWarningMessage";
 import { useLeaveSignal } from "@/shared/hooks/useLeaveSignal";
 import { ALL_PAGE_SIZE, toRequestLimit } from "@/shared/utils/pageSizeOptions";
+import type { SampleQcWarningCode } from "../utils/qcWarnings";
 
 /**
  * 0-based index of the last page that holds rows. A page past it comes back
@@ -69,9 +70,11 @@ export interface UseProjectDataTabOptions {
      * Off for a user without privilege on the project: the backend refuses them.
      */
     withLinkedSamples?: boolean;
+    /** List only the UVP samples of this warning of the STATS tab (null: every sample). */
+    qcWarning?: SampleQcWarningCode | null;
 }
 
-export const useProjectDataTab = (projectId: number, { withLinkedSamples = true }: UseProjectDataTabOptions = {}) => {
+export const useProjectDataTab = (projectId: number, { withLinkedSamples = true, qcWarning = null }: UseProjectDataTabOptions = {}) => {
     const createEmptySelectionModel = (): GridRowSelectionModel => ({ type: "include", ids: new Set() });
 
     const getSelectionCount = (selectionModel: GridRowSelectionModel, totalRows: number): number => {
@@ -155,8 +158,9 @@ export const useProjectDataTab = (projectId: number, { withLinkedSamples = true 
                 ? [{ field: uvpSearchAttribute, operator: "LIKE", value: `%${debouncedUvpSearchText}%` }]
                 : []),
             ...uvpColumnFilters,
+            ...(qcWarning ? [{ field: "qc_warning", operator: "=", value: qcWarning }] : []),
         ],
-        [debouncedUvpSearchText, uvpSearchAttribute, uvpColumnFilters],
+        [debouncedUvpSearchText, uvpSearchAttribute, uvpColumnFilters, qcWarning],
     );
     const [ctdSearchText, setCtdSearchText] = useState("");
 

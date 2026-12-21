@@ -6,6 +6,7 @@ import ImageIcon from "@mui/icons-material/Image";
 
 import type { ProjectStatsEcoTaxa } from "../../api/projectStats.api";
 import StatWarning, { StatWarnings } from "./StatWarning";
+import { qcWarningSamplesPath } from "../../utils/qcWarnings";
 import StatsSection from "./StatsSection";
 import { pluralize } from "./statsFormat";
 
@@ -77,7 +78,7 @@ export default function ProjectEcoTaxaSection({ ecotaxa, projectId, ecoTaxaProje
                             <StatWarning
                                 label={`${pluralize(ecotaxa.nb_samples_not_imported, "sample")} not imported in EcoTaxa`}
                                 hint="Samples of the project whose images are not in EcoTaxa: import them from the IMPORT tab."
-                                to={`/projects/${projectId}/import`}
+                                to={qcWarningSamplesPath(projectId, "samples_not_imported_in_ecotaxa")}
                             />
                         )}
                         {ecotaxa.linked && !ecotaxa.classification_completed && (

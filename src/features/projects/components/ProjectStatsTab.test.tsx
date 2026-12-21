@@ -53,7 +53,7 @@ describe('ProjectStatsTab', () => {
         const map = section('Samples distribution');
         expect(within(map).getByText(/Missing 1 CTD file/i)).toBeInTheDocument();
         expect(within(map).getByText(/Mismatch 1 sample GPS coordinates/i)).toBeInTheDocument();
-        expect(within(map).getByText(/^1 sample on land$/i)).toBeInTheDocument();
+        expect(within(map).getByText(/^1 sample deeper than the sea floor$/i)).toBeInTheDocument();
         expect(within(map).getByText(/^1 sample with latitude or longitude 0 \(position probably wrong\)$/i)).toBeInTheDocument();
         expect(await within(map).findByRole('button', { name: 'tara_001' })).toBeInTheDocument();
         expect(within(map).getByRole('button', { name: 'tara_001 (CTD)' })).toBeInTheDocument();
@@ -98,23 +98,23 @@ describe('ProjectStatsTab', () => {
         expect(screen.queryByRole('button', { name: /LINK PROJECT/i })).not.toBeInTheDocument();
     }, 15000);
 
-    // TC-S10: every warning leads where to act on it
-    it('TC-S10: links each warning to the tab where to act, the classification one to the EcoTaxa project', async () => {
+    // TC-S10: a warning about some samples lists them in the DATA tab, the others lead where to act
+    it('TC-S10: links each sample warning to its samples in the DATA tab, the others to the tab where to act, the classification one to the EcoTaxa project', async () => {
         answerStats(makeProjectStatsFixture());
         renderTab({ ecoTaxaProjectUrl: 'https://ecotaxa.obs-vlfr.fr/prj/20092' });
 
-        expect(await screen.findByRole('link', { name: /Samples imported without raw backup/i })).toHaveAttribute('href', '/projects/101/backup');
-        expect(screen.getByRole('link', { name: /Missing 1 CTD file/i })).toHaveAttribute('href', '/projects/101/import');
-        expect(screen.getByRole('link', { name: /Mismatch 1 sample GPS coordinates/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /1 sample on land/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /1 sample with latitude or longitude 0/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /Mismatch in instrument parameters/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /Mismatch instrument specification/i })).toHaveAttribute('href', '/projects/101/data');
-        expect(screen.getByRole('link', { name: /^Suspicious time range$/i })).toHaveAttribute('href', '/projects/101/data');
+        expect(await screen.findByRole('link', { name: /Samples imported without raw backup/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_not_backed_up');
+        expect(screen.getByRole('link', { name: /Missing 1 CTD file/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_without_ctd');
+        expect(screen.getByRole('link', { name: /Mismatch 1 sample GPS coordinates/i })).toHaveAttribute('href', '/projects/101/data?qc=coordinates_mismatches');
+        expect(screen.getByRole('link', { name: /1 sample deeper than the sea floor/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_below_seafloor');
+        expect(screen.getByRole('link', { name: /1 sample with latitude or longitude 0/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_with_zero_coordinate');
+        expect(screen.getByRole('link', { name: /Mismatch in instrument parameters/i })).toHaveAttribute('href', '/projects/101/data?qc=instrument_parameter_mismatches');
+        expect(screen.getByRole('link', { name: /Mismatch instrument specification/i })).toHaveAttribute('href', '/projects/101/data?qc=object_size_mismatches');
+        expect(screen.getByRole('link', { name: /^Suspicious time range$/i })).toHaveAttribute('href', '/projects/101/data?qc=suspicious_dates');
         expect(screen.getByRole('link', { name: /project longer than a year/i })).toHaveAttribute('href', '/projects/101/metadata');
-        expect(screen.getByRole('link', { name: /Suspicious pressure range/i })).toHaveAttribute('href', '/projects/101/data');
+        expect(screen.getByRole('link', { name: /Suspicious pressure range/i })).toHaveAttribute('href', '/projects/101/data?qc=suspicious_pressures');
         expect(screen.getByRole('link', { name: /Unfiltered UVP5HD project/i })).toHaveAttribute('href', '/projects/101/metadata');
-        expect(screen.getByRole('link', { name: /3 samples not imported in EcoTaxa/i })).toHaveAttribute('href', '/projects/101/import');
+        expect(screen.getByRole('link', { name: /3 samples not imported in EcoTaxa/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_not_imported_in_ecotaxa');
         const classification = screen.getByRole('link', { name: /Classification uncompleted/i });
         expect(classification).toHaveAttribute('href', 'https://ecotaxa.obs-vlfr.fr/prj/20092');
         expect(classification).toHaveAttribute('target', '_blank');
@@ -145,6 +145,21 @@ describe('ProjectStatsTab', () => {
         await user.click(await within(map).findByRole('button', { name: 'tara_002' }));
         expect(within(map).getByText('CTD position more than 5 km away')).toBeInTheDocument();
         expect(within(map).queryByRole('link', { name: 'Open sample' })).not.toBeInTheDocument();
+    }, 15000);
+
+    // TC-S11c: a sample deeper than the sea floor says both depths, one on land that it is
+    it('TC-S11c: explains in the map popups why a sample is deeper than the sea floor', async () => {
+        const user = userEvent.setup();
+        const stats = makeProjectStatsFixture();
+        const samples = stats.map.samples.map(sample => sample.sample_id === 1 ? { ...sample, max_depth_m: 990, seafloor_depth_m: 700, below_seafloor: true } : sample);
+        answerStats({ ...stats, map: { ...stats.map, samples, nb_samples_below_seafloor: 2 } });
+        renderTab();
+
+        const map = await screen.findByRole('region', { name: 'Samples distribution' });
+        await user.click(await within(map).findByRole('button', { name: 'tara_001' }));
+        expect(within(map).getByText('Sample down to 990 m, sea floor at 700 m')).toBeInTheDocument();
+        await user.click(within(map).getByRole('button', { name: 'tara_003' }));
+        expect(within(map).getByText('Position on land')).toBeInTheDocument();
     }, 15000);
 
     // TC-S12: when the project has data, from its first to its last sample
@@ -228,7 +243,7 @@ describe('ProjectStatsTab', () => {
         const stats = makeProjectStatsFixture();
         answerStats(makeProjectStatsFixture({
             ecotaxa: { ...makeEmptyProjectStats().ecotaxa, nb_samples_not_imported: 56 },
-            map: { ...stats.map, nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_on_land: 0, nb_samples_with_zero_coordinate: 0 },
+            map: { ...stats.map, nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_below_seafloor: 0, nb_samples_with_zero_coordinate: 0 },
             samples: { ...stats.samples, nb_instrument_parameter_mismatches: 0, nb_object_size_mismatches: 0, nb_suspicious_dates: 0, time_span_over_a_year: false, nb_suspicious_pressures: 0, unfiltered_uvp5hd: false },
             raw_backup: { last_backup_utc_date_time: '2026-10-01T00:00:00.000Z', nb_samples_not_backed_up: 0 },
         }));
