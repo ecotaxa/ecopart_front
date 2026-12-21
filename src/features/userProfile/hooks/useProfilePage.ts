@@ -222,6 +222,11 @@ export const useProfilePage = () => {
             const updatedProfileData = await updateProfile(user.user_id, payload);
             const mergedUser = { ...user, ...updatedProfileData };
             setUserData(mergedUser);
+            // Show what was saved, not what was typed: the backend gives a new organisation the
+            // official EDMO or ROR name ("villefranche sea institute" -> "Villefranche Sea Institute").
+            populateForm(mergedUser);
+            // A new organisation is now one of the known ones suggested by the field.
+            void queryClient.invalidateQueries({ queryKey: REFERENCE_QUERY_KEYS.organisations });
             // Only sync the auth store when editing one's OWN account — an admin
             // editing another user must not overwrite their own identity.
             if (isEditingSelf) setUser(mergedUser); // keep TopBar Admin link in sync

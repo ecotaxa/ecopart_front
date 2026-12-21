@@ -58,6 +58,8 @@ export interface Project {
     filtered_project?: boolean;
     /** Warn when the samples span more than a year; disabled on a long project. */
     time_duration_check?: boolean;
+    /** Warn about the samples without a CTD file; disabled on a project without CTD. */
+    ctd_check?: boolean;
     ecotaxa_instance_id?: number | null;
     ecotaxa_project_id?: number | null;
     privacy_duration?: number;
@@ -86,6 +88,7 @@ export type ProjectQcWarningCode =
     | "samples_without_ctd"
     | "coordinates_mismatches"
     | "samples_below_seafloor"
+    | "samples_with_zero_coordinate"
     | "instrument_parameter_mismatches"
     | "object_size_mismatches"
     | "suspicious_dates"
@@ -225,6 +228,7 @@ export interface PublicProjectRequestCreationModel {
     enable_descent_filter: boolean;
     filtered_project?: boolean;
     time_duration_check?: boolean;
+    ctd_check?: boolean;
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -265,6 +269,7 @@ export interface PublicProjectUpdateModel {
     enable_descent_filter?: boolean;
     filtered_project?: boolean;
     time_duration_check?: boolean;
+    ctd_check?: boolean;
     privacy_duration?: number;
     visible_duration?: number;
     public_duration?: number;

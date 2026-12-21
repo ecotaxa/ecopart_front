@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, Route, Routes } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
@@ -21,10 +21,10 @@ vi.mock('@/shared/api/referenceData.hooks', () => ({
 
 import { renderWithRouter } from '@/test/utils';
 import { server } from '@/test/msw/server';
-import { ecotaxaHandler } from '@/test/msw/explore.handlers';
+import { ecotaxaHandler, exploreFixtures } from '@/test/msw/explore.handlers';
 import { loginAsUser, logoutUser } from '@/test/helpers/auth.helpers';
 import { ECOTAXA_POLL_MS } from '../hooks/useExploreData';
-import { createEmptyDraft, toFilters } from '../utils/exploreFilters';
+import { PRESSURE_FILTER_HELP, createEmptyDraft, toFilters } from '../utils/exploreFilters';
 import { readExploreSelection, saveExploreSelection } from '../utils/exportSelection';
 import ExplorePage from './ExplorePage';
 
@@ -196,6 +196,25 @@ describe('ExplorePage', () => {
         expect(callsTo('/explore/ecotaxa')).toHaveLength(2);
     });
 
+    it('says which samples the Classification state filter still waits for, and completes the selection once EcoTaxa is read', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true });
+        let answers = 0;
+        server.use(http.post('*/explore/selection', () => HttpResponse.json({ ...exploreFixtures.selection, classification_pending: answers++ === 0 ? 2 : 0 })));
+        const user = userEvent.setup();
+        renderPage();
+
+        await user.click(screen.getByRole('radio', { name: 'Sample fully validated' }));
+        await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+        expect(await screen.findByText(/2 samples are not in the selection yet: the Classification state filter waits/)).toBeInTheDocument();
+        await waitFor(() => expect(callsTo('/explore/map')).toHaveLength(2));
+
+        act(() => vi.advanceTimersByTime(ECOTAXA_POLL_MS));
+        await waitFor(() => expect(screen.queryByText(/not in the selection yet/)).not.toBeInTheDocument());
+        expect(callsTo('/explore/selection')).toHaveLength(2);
+        // The map follows the answer that completes the selection.
+        await waitFor(() => expect(callsTo('/explore/map')).toHaveLength(3));
+    });
+
     it('shows the message of a failed request', async () => {
         const user = userEvent.setup();
         server.use(http.post('*/explore/selection', () => HttpResponse.json({ message: 'Database is locked' }, { status: 500 })));
@@ -222,6 +241,26 @@ describe('ExplorePage', () => {
         await user.click(screen.getByRole('button', { name: 'Apply filters' }));
         await waitFor(() => expect(callsTo('/explore/selection')).toHaveLength(1));
         await waitFor(() => expect(screen.getByRole('button', { name: /Export selection/ })).toBeEnabled());
+    });
+
+    it('keeps only my projects when no status is checked, and needs a status once My projects is unchecked too', async () => {
+        const bodies: { filters: { privacy_statuses: string[]; my_projects: boolean } | null }[] = [];
+        server.events.on('request:start', async ({ request }) => {
+            if (new URL(request.url).pathname === '/explore/selection') bodies.push(await request.clone().json());
+        });
+        const user = userEvent.setup();
+        renderPage();
+
+        // fireEvent rather than userEvent: four clicks on the whole page, kept under the test timeout.
+        for (const status of ['Private', 'Visible', 'Public', 'Open']) fireEvent.click(screen.getByRole('checkbox', { name: status }));
+        expect(screen.queryByText('Check at least one status, or "Also my projects, whatever their status".')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Apply filters' }));
+        await waitFor(() => expect(bodies).toHaveLength(1));
+        expect(bodies[0]).toMatchObject({ filters: { privacy_statuses: [], my_projects: true } });
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Also my projects, whatever their status' }));
+        expect(screen.getByText('Check at least one status, or "Also my projects, whatever their status".')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
     });
 
     it('draws the graphs of the selection, with the warnings of the backend', async () => {
@@ -327,7 +366,7 @@ describe('ExplorePage', () => {
         expect(link).toHaveAttribute('target', '_blank');
     });
 
-    it('applies a typed pressure range', async () => {
+    it('applies a typed pressure range, and says the data of the samples kept are not cut to it', async () => {
         const bodies: { filters: { pressure_range: [number, number] | null } | null }[] = [];
         server.events.on('request:start', async ({ request }) => {
             if (new URL(request.url).pathname === '/explore/selection') bodies.push(await request.clone().json());
@@ -336,6 +375,7 @@ describe('ExplorePage', () => {
         renderPage();
 
         const pressure = screen.getByRole('region', { name: 'Pressure' });
+        expect(within(pressure).getByLabelText(PRESSURE_FILTER_HELP)).toBeInTheDocument();
         const min = within(pressure).getByRole('textbox', { name: 'Min' });
         await user.clear(min);
         await user.type(min, '200');
@@ -512,14 +552,22 @@ describe('ExplorePage', () => {
             expect(screen.getByLabelText('Log in to export data')).toContainElement(exportButton);
         });
 
+        it('needs at least one status, "My projects" not being offered', () => {
+            renderPage();
+
+            for (const status of ['Private', 'Visible', 'Public', 'Open']) fireEvent.click(screen.getByRole('checkbox', { name: status }));
+            expect(screen.getByText('Check at least one status.')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
+        });
+
         it('offers no "My projects" filter, which only a logged-in user has', () => {
             renderPage();
-            expect(screen.queryByRole('checkbox', { name: 'My projects' })).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox', { name: 'Also my projects, whatever their status' })).not.toBeInTheDocument();
 
             cleanup();
             loginAsUser();
             renderPage();
-            expect(screen.getByRole('checkbox', { name: 'My projects' })).toBeInTheDocument();
+            expect(screen.getByRole('checkbox', { name: 'Also my projects, whatever their status' })).toBeInTheDocument();
         });
     });
 });

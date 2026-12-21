@@ -22,10 +22,11 @@ function seafloorDetails({ below_seafloor, max_depth_m, seafloor_depth_m }: Proj
  * Map of the project's samples: a pin on the position of each sample's metadata,
  * a cross on the position read from its CTD file; both orange when they are too
  * far apart, and the position used orange when the sample goes deeper than the sea
- * floor there (GEBCO) or is on land. The popup of both links to the sample page
- * when the user may open it (`canOpenSamples`). Warns about samples without CTD
- * file, mismatching positions and samples deeper than the sea floor. The markers
- * have no white outline: on a dense track the outlines covered the colours.
+ * floor there (GEBCO), is on land, or has a latitude or longitude of 0. The popup of
+ * both links to the sample page when the user may open it (`canOpenSamples`). Warns
+ * about samples without CTD file, mismatching positions, samples deeper than the sea
+ * floor and positions with a latitude or longitude of 0. The markers have no white
+ * outline: on a dense track the outlines covered the colours.
  */
 export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
     map: ProjectStatsMap;
@@ -45,7 +46,11 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
             const ctd = positionOf(sample.ctd_latitude, sample.ctd_longitude);
             // The backend falls back on the sample position when the CTD one is unknown.
             const ctdUsed = sample.use_ctd_coordinates && ctd !== null;
-            const seafloor = seafloorDetails(sample);
+            const usedPositionDetails = [
+                ...seafloorDetails(sample),
+                ...(sample.zero_coordinate ? ["Latitude or longitude 0, probably wrong"] : []),
+            ];
+            const usedPositionSuspicious = usedPositionDetails.length > 0;
             const links = canOpenSamples
                 ? [{ label: "Open sample", to: `/projects/${projectId}/samples/${sample.sample_id}` }]
                 : undefined;
@@ -57,10 +62,10 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                     details: [
                         "Sample position" + (sample.use_ctd_coordinates ? "" : " (used)"),
                         ...(mismatch ? ["CTD position more than 5 km away"] : []),
-                        ...(ctdUsed ? [] : seafloor),
+                        ...(ctdUsed ? [] : usedPositionDetails),
                     ],
                     links,
-                    color: mismatch || (sample.below_seafloor && !ctdUsed) ? mismatchColor : sampleColor,
+                    color: mismatch || (usedPositionSuspicious && !ctdUsed) ? mismatchColor : sampleColor,
                     shape: "pin",
                 });
             }
@@ -72,10 +77,10 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                     details: [
                         "CTD position" + (sample.use_ctd_coordinates ? " (used)" : ""),
                         ...(mismatch ? ["Sample position more than 5 km away"] : []),
-                        ...(ctdUsed ? seafloor : []),
+                        ...(ctdUsed ? usedPositionDetails : []),
                     ],
                     links,
-                    color: mismatch || (sample.below_seafloor && ctdUsed) ? mismatchColor : ctdColor,
+                    color: mismatch || (usedPositionSuspicious && ctdUsed) ? mismatchColor : ctdColor,
                     shape: "cross",
                 });
             }
@@ -86,13 +91,13 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
     return (
         <StatsSection
             title="Samples distribution"
-            warnings={(map.nb_samples_without_ctd > 0 || map.nb_coordinates_mismatches > 0 || map.nb_samples_below_seafloor > 0) && (
+            warnings={(map.nb_samples_without_ctd > 0 || map.nb_coordinates_mismatches > 0 || map.nb_samples_below_seafloor > 0 || map.nb_samples_with_zero_coordinate > 0) && (
                 <StatWarnings>
                     {map.nb_samples_without_ctd > 0 && (
                         <StatWarning
                             label={`Missing ${pluralize(map.nb_samples_without_ctd, "CTD file")}`}
                             to={qcWarningSamplesPath(projectId, "samples_without_ctd")}
-                            hint="Samples without an imported CTD file: import them from the IMPORT tab."
+                            hint="Samples without an imported CTD file: import them from the IMPORT tab, or disable the CTD check in the METADATA tab for a project without CTD."
                         />
                     )}
                     {map.nb_coordinates_mismatches > 0 && (
@@ -107,6 +112,13 @@ export default function ProjectSamplesMap({ map, projectId, canOpenSamples }: {
                             label={`${pluralize(map.nb_samples_below_seafloor, "sample")} deeper than the sea floor`}
                             to={qcWarningSamplesPath(projectId, "samples_below_seafloor")}
                             hint="These samples go deeper than the sea floor within 2 km of the position used (GEBCO), by more than 10 m and 5 %, or are on land: check their coordinates."
+                        />
+                    )}
+                    {map.nb_samples_with_zero_coordinate > 0 && (
+                        <StatWarning
+                            label={`${pluralize(map.nb_samples_with_zero_coordinate, "sample")} with latitude or longitude 0 (position probably wrong)`}
+                            to={qcWarningSamplesPath(projectId, "samples_with_zero_coordinate")}
+                            hint="The latitude or the longitude of the position used is 0, which is where a value never filled in ends up: check the coordinates of these samples."
                         />
                     )}
                 </StatWarnings>
@@ -142,7 +154,7 @@ function MapLegend({ sampleColor, ctdColor, mismatchColor }: { sampleColor: stri
             <LegendItem label="CTD GPS points">
                 <Typography component="span" sx={{ color: ctdColor, fontWeight: 700, lineHeight: 1, fontSize: 14 }} aria-hidden="true">✕</Typography>
             </LegendItem>
-            <LegendItem label="Mismatching positions or deeper than the sea floor">
+            <LegendItem label="Mismatching positions, deeper than the sea floor or with a 0 coordinate">
                 <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: mismatchColor }} />
             </LegendItem>
         </Stack>

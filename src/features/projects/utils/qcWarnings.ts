@@ -13,6 +13,8 @@ export function qcWarningLabel({ code, nb_samples }: ProjectQcWarning): string {
             return `Mismatch ${samples} GPS coordinates`;
         case "samples_below_seafloor":
             return `${samples} deeper than the sea floor`;
+        case "samples_with_zero_coordinate":
+            return `${samples} with latitude or longitude 0 (position probably wrong)`;
         case "instrument_parameter_mismatches":
             return `Mismatch in instrument parameters (${samples})`;
         case "object_size_mismatches":
@@ -45,6 +47,7 @@ export const SAMPLE_QC_WARNING_CODES = [
     "samples_without_ctd",
     "coordinates_mismatches",
     "samples_below_seafloor",
+    "samples_with_zero_coordinate",
     "instrument_parameter_mismatches",
     "object_size_mismatches",
     "suspicious_dates",
@@ -74,6 +77,8 @@ export function qcWarningSamplesDescription(code: SampleQcWarningCode): string {
             return "whose metadata and CTD positions are more than 5 km apart";
         case "samples_below_seafloor":
             return "deeper than the sea floor at their position, or on land";
+        case "samples_with_zero_coordinate":
+            return "whose latitude or longitude is 0";
         case "instrument_parameter_mismatches":
             return "with other instrument parameters than the rest of the project";
         case "object_size_mismatches":

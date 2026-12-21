@@ -49,11 +49,12 @@ describe('ProjectStatsTab', () => {
         expect(within(backup).getByText('3 weeks ago')).toBeInTheDocument();
         expect(within(backup).getByText(/Samples imported without raw backup/i)).toBeInTheDocument();
 
-        // Map: both kinds of points and the three warnings
+        // Map: both kinds of points and the four warnings
         const map = section('Samples distribution');
         expect(within(map).getByText(/Missing 1 CTD file/i)).toBeInTheDocument();
         expect(within(map).getByText(/Mismatch 1 sample GPS coordinates/i)).toBeInTheDocument();
         expect(within(map).getByText(/^1 sample deeper than the sea floor$/i)).toBeInTheDocument();
+        expect(within(map).getByText(/^1 sample with latitude or longitude 0 \(position probably wrong\)$/i)).toBeInTheDocument();
         expect(await within(map).findByRole('button', { name: 'tara_001' })).toBeInTheDocument();
         expect(within(map).getByRole('button', { name: 'tara_001 (CTD)' })).toBeInTheDocument();
         expect(within(map).queryByRole('button', { name: 'tara_003 (CTD)' })).not.toBeInTheDocument();
@@ -106,6 +107,7 @@ describe('ProjectStatsTab', () => {
         expect(screen.getByRole('link', { name: /Missing 1 CTD file/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_without_ctd');
         expect(screen.getByRole('link', { name: /Mismatch 1 sample GPS coordinates/i })).toHaveAttribute('href', '/projects/101/data?qc=coordinates_mismatches');
         expect(screen.getByRole('link', { name: /1 sample deeper than the sea floor/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_below_seafloor');
+        expect(screen.getByRole('link', { name: /1 sample with latitude or longitude 0/i })).toHaveAttribute('href', '/projects/101/data?qc=samples_with_zero_coordinate');
         expect(screen.getByRole('link', { name: /Mismatch in instrument parameters/i })).toHaveAttribute('href', '/projects/101/data?qc=instrument_parameter_mismatches');
         expect(screen.getByRole('link', { name: /Mismatch instrument specification/i })).toHaveAttribute('href', '/projects/101/data?qc=object_size_mismatches');
         expect(screen.getByRole('link', { name: /^Suspicious time range$/i })).toHaveAttribute('href', '/projects/101/data?qc=suspicious_dates');
@@ -241,7 +243,7 @@ describe('ProjectStatsTab', () => {
         const stats = makeProjectStatsFixture();
         answerStats(makeProjectStatsFixture({
             ecotaxa: { ...makeEmptyProjectStats().ecotaxa, nb_samples_not_imported: 56 },
-            map: { ...stats.map, nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_below_seafloor: 0 },
+            map: { ...stats.map, nb_samples_without_ctd: 0, nb_coordinates_mismatches: 0, nb_samples_below_seafloor: 0, nb_samples_with_zero_coordinate: 0 },
             samples: { ...stats.samples, nb_instrument_parameter_mismatches: 0, nb_object_size_mismatches: 0, nb_suspicious_dates: 0, time_span_over_a_year: false, nb_suspicious_pressures: 0, unfiltered_uvp5hd: false },
             raw_backup: { last_backup_utc_date_time: '2026-10-01T00:00:00.000Z', nb_samples_not_backed_up: 0 },
         }));

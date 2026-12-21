@@ -58,6 +58,8 @@ interface ProjectDataTabProps {
     canImport?: boolean;
     /** The DELETE actions are offered (managers, admins). */
     canManage?: boolean;
+    /** The project's CTD check: when off, a sample without CTD is not flagged in red. */
+    ctdCheck?: boolean;
     hiddenDataNotice?: React.ReactNode;
 }
 
@@ -96,6 +98,7 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
     projectId,
     canImport = true,
     canManage = true,
+    ctdCheck = true,
 }) => {
     // A warning of the STATS tab links here with ?qc=<warning>: only its samples are listed.
     const [searchParams, setSearchParams] = useSearchParams();
@@ -155,7 +158,7 @@ const ProjectDataTabContent: React.FC<Omit<ProjectDataTabProps, "canSeeFigures" 
         {
             field: "ctd_imported", headerName: "Linked CTD", flex: 1, minWidth: 100, align: 'center', headerAlign: 'center', renderCell: (params) => (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-                    <Typography variant="body2" color={params.row.ctd_imported ? "textPrimary" : "error"}>
+                    <Typography variant="body2" color={params.row.ctd_imported ? "textPrimary" : ctdCheck ? "error" : "textSecondary"}>
                         {params.row.ctd_imported ? "YES" : "NO"}
                     </Typography>
                 </Box>

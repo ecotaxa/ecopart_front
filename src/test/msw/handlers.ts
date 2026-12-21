@@ -61,6 +61,8 @@ export const handlers = [
     }),
 
     // --- MOCK ORGANISATIONS REFERENCE DATA ---
+    // ROR suggestions of the organisation fields: none by default (before the list's wildcard).
+    http.get('*/users/organisations/ror', () => HttpResponse.json([])),
     http.get('*/users/organisations*', () => {
         return HttpResponse.json({
             organisations: [

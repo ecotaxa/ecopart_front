@@ -118,7 +118,7 @@ const ImportSettingsSectionImpl: React.FC<ImportSettingsSectionProps> = ({
                     />
                 </Grid>
 
-                {/* Filtered project and Time duration check: the options the quality checks of the STATS tab read */}
+                {/* Read by the quality checks of the STATS tab, but a fact about the imported data: the checks themselves are in QualityControlPreferencesSection */}
                 <Grid size={{ xs: 12, md: 6 }}>
                     <FormControlLabel
                         control={
@@ -133,23 +133,6 @@ const ImportSettingsSectionImpl: React.FC<ImportSettingsSectionProps> = ({
                     />
                     <FormHelperText sx={{ mt: 0 }}>
                         The data were filtered before their import. A UVP5HD project left unfiltered gets a warning in its STATS tab.
-                    </FormHelperText>
-                </Grid>
-
-                <Grid size={12}>
-                    <FormControlLabel
-                        control={
-                            <Switch
-                                checked={values.timeDurationCheck}
-                                onChange={(e) => onChange({ timeDurationCheck: e.target.checked })}
-                                color="primary"
-                                disabled={readOnly}
-                            />
-                        }
-                        label="Time duration check"
-                    />
-                    <FormHelperText sx={{ mt: 0 }}>
-                        The STATS tab warns when the samples span more than a year. Disable it on a project longer than a year.
                     </FormHelperText>
                 </Grid>
             </Grid>

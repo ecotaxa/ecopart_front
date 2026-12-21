@@ -26,7 +26,7 @@ export const createEmptyProjectFormValues = (): NewProjectFormValues => ({
         operatorEmail: "",
         operatorId: undefined,
     },
-    importSettings: { overrideDepthOffset: null, enableDescentFilter: true, filteredProject: false, timeDurationCheck: true },
+    importSettings: { overrideDepthOffset: null, enableDescentFilter: true, filteredProject: false, timeDurationCheck: true, ctdCheck: true },
     ecoTaxa: { instance: "", account: "", project: "", createNewProject: true },
     privileges: [],
     privacy: { ...DEFAULT_PRIVACY },
@@ -285,6 +285,7 @@ export const mapProjectToFormValues = (project: Project): NewProjectFormValues =
         enableDescentFilter: project.enable_descent_filter ?? true,
         filteredProject: project.filtered_project ?? false,
         timeDurationCheck: project.time_duration_check ?? true,
+        ctdCheck: project.ctd_check ?? true,
     },
     ecoTaxa: {
         instance: project.ecotaxa_instance_id?.toString() || "",

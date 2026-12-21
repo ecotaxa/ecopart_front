@@ -9,6 +9,7 @@ import { ProjectMetadataSection } from "../components/ProjectMetadataSection";
 import { InstrumentMetadataSection } from "../components/InstrumentMetadataSection";
 import { ProjectPeopleSection } from "../components/ProjectPeopleSection";
 import { ImportSettingsSection } from "../components/ImportSettingsSection";
+import { QualityControlPreferencesSection } from "../components/QualityControlPreferencesSection";
 import { EcoTaxaLinkSection } from "../components/EcoTaxaLinkSection";
 import { PrivilegesSection } from "../components/PrivilegesSection";
 import { DataPrivacySection } from "../components/DataPrivacySection";
@@ -127,6 +128,11 @@ export default function NewProjectPage() {
                             />
                         </Grid>
                     </Grid>
+
+                    <QualityControlPreferencesSection
+                        values={values.importSettings}
+                        onChange={on.importSettings}
+                    />
 
                     <PrivilegesSection
                         values={values.privileges}

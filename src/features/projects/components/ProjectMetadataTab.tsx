@@ -11,6 +11,7 @@ import { InstrumentMetadataSection } from "./InstrumentMetadataSection";
 import { ProjectMetadataSection } from "./ProjectMetadataSection";
 import { ProjectPeopleSection } from "./ProjectPeopleSection";
 import { ImportSettingsSection } from "./ImportSettingsSection";
+import { QualityControlPreferencesSection } from "./QualityControlPreferencesSection";
 import { EcoTaxaLinkSection } from "./EcoTaxaLinkSection";
 
 import { useProjectMetadataTab } from "@/features/projects/hooks/useProjectMetadataTab";
@@ -153,6 +154,12 @@ export const ProjectMetadataTab: React.FC<ProjectMetadataTabProps> = ({ projectI
                         />
                     </Grid>
                 </Grid>
+
+                <QualityControlPreferencesSection
+                    values={values.importSettings}
+                    onChange={on.importSettings}
+                    readOnly={readOnly}
+                />
 
                 {/* Action Buttons (Save / Cancel) matching the bottom of the mockup */}
                 {!readOnly && (

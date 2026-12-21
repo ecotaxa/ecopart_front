@@ -59,13 +59,17 @@ export interface ProjectStatsMapSample {
     seafloor_depth_m: number | null;
     /** On land, or deeper than the sea floor by more than 10 m and 5 %. */
     below_seafloor: boolean;
+    /** The latitude or the longitude of the position used is 0: most likely a value never filled in. */
+    zero_coordinate: boolean;
 }
 
 export interface ProjectStatsMap {
     samples: ProjectStatsMapSample[];
+    /** 0 when the project disables the CTD check. */
     nb_samples_without_ctd: number;
     nb_coordinates_mismatches: number;
     nb_samples_below_seafloor: number;
+    nb_samples_with_zero_coordinate: number;
 }
 
 export interface PressureHistogramBin {

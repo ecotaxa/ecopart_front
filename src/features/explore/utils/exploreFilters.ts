@@ -26,6 +26,14 @@ export function timeBinIndex(hours: number): number {
 export const PRESSURE_LIMITS: [number, number] = [0, 6000];
 export const HOUR_LIMITS: [number, number] = [0, 24];
 
+/**
+ * A slider range, or null when it spans the whole slider: a range brought back to the limits
+ * is no criterion, rather than one that leaves out the samples without any value.
+ */
+export function rangeOrNull(range: [number, number], limits: readonly [number, number]): [number, number] | null {
+    return range[0] <= limits[0] && range[1] >= limits[1] ? null : range;
+}
+
 export const DEFAULT_AGGREGATION: ExploreAggregation = {
     pressure_bin: PRESSURE_BIN.default,
     time_bin: TIME_BIN.default,
@@ -85,6 +93,19 @@ export function sampleTypesError(types: readonly ExploreSampleType[]): string | 
     return types.length === 0 ? "Check at least one sample type." : null;
 }
 
+/**
+ * Why the statuses cannot be applied, or null. No status checked keeps no project at all,
+ * but "Also my projects" (offered once logged in) then keeps the user's own projects.
+ */
+export function privacyStatusesError(
+    statuses: readonly PrivacyStatus[],
+    myProjects: boolean,
+    isAuthenticated: boolean,
+): string | null {
+    if (statuses.length > 0 || (isAuthenticated && myProjects)) return null;
+    return isAuthenticated ? `Check at least one status, or "${MY_PROJECTS_LABEL}".` : "Check at least one status.";
+}
+
 /** The `mode` of the requests for the checked sample types: one of them, or all. */
 export function modeOf(types: readonly ExploreSampleType[]): ExploreMode {
     return types.length === 1 ? types[0] : "all";
@@ -128,6 +149,12 @@ export function parseProjectIds(param: string | null): number[] {
     const ids = (param ?? "").split(",").map(Number).filter((id) => Number.isInteger(id) && id > 0);
     return [...new Set(ids)];
 }
+
+/** The "My projects" criterion: it adds the user's projects to the checked statuses, it never narrows them. */
+export const PRESSURE_FILTER_HELP =
+    "Keeps the samples with measurements in this range, depth profiles and time series alike. Their data stay whole: the graphs and exports are not cut to the range.";
+
+export const MY_PROJECTS_LABEL = "Also my projects, whatever their status";
 
 export const SAMPLE_TYPE_LABELS: Record<ExploreSampleType, string> = {
     depth: "Depth",
