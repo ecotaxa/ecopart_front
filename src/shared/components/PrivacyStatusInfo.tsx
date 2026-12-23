@@ -16,11 +16,11 @@ const PRIVACY_STATUS_DEFINITIONS: readonly { label: string; definition: string }
     },
     {
         label: "Public",
-        definition: "the user can also download the binned particle export.",
+        definition: "the user can also download the binned particle export, under the data license of the project.",
     },
     {
         label: "Open",
-        definition: "the user can also download the EcoTaxa classification data. This is the final status, reached once all three delays have passed.",
+        definition: "the user can also download the EcoTaxa classification data, under the same license. This is the final status, reached once all three delays have passed.",
     },
 ];
 

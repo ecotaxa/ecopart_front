@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { Box, Typography, TextField, Stack, InputAdornment } from "@mui/material";
+import { Box, Typography, TextField, Stack, InputAdornment, MenuItem, Link } from "@mui/material";
 import PrivacyStatusInfo from "@/shared/components/PrivacyStatusInfo";
 import type { NewProjectFormValues } from "../types/newProject.types";
 import type { ProjectPrivacyStatus } from "../utils/projectAccess";
 import { privacyDates } from "../utils/privacyMilestones";
 import PrivacyTimeline from "./PrivacyTimeline";
+import { DATA_LICENSE_OPTIONS, dataLicenseOption, type DataLicense } from "../utils/dataLicense";
 
 interface DataPrivacySectionProps {
     values: NewProjectFormValues["privacy"];
@@ -34,16 +35,18 @@ const parsePositiveInt = (value: string): number => {
     return parsed;
 };
 
+type DelayField = "privateMonths" | "visibleMonths" | "publicMonths";
+
 /**
  * Handle number field blur: validate and clamp to positive int.
  * During onChange, we allow any string (including empty) for natural typing experience.
  * On blur, we validate and update the parent with a clamped value.
  */
 const createNumberFieldBlurHandler = (
-    field: keyof NewProjectFormValues["privacy"],
+    field: DelayField,
     onChange: (data: Partial<NewProjectFormValues["privacy"]>) => void,
     setDraftValues: React.Dispatch<
-        React.SetStateAction<Partial<Record<keyof NewProjectFormValues["privacy"], string>>>
+        React.SetStateAction<Partial<Record<DelayField, string>>>
     >
 ) => {
     return (e: React.FocusEvent<HTMLInputElement>) => {
@@ -55,10 +58,10 @@ const createNumberFieldBlurHandler = (
 };
 
 const createNumberFieldChangeHandler = (
-    field: keyof NewProjectFormValues["privacy"],
+    field: DelayField,
     onChange: (data: Partial<NewProjectFormValues["privacy"]>) => void,
     setDraftValues: React.Dispatch<
-        React.SetStateAction<Partial<Record<keyof NewProjectFormValues["privacy"], string>>>
+        React.SetStateAction<Partial<Record<DelayField, string>>>
     >
 ) => {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -84,11 +87,11 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
     // Keep per-field drafts so users can temporarily clear/type invalid text,
     // while preserving their visible edits even if a save request fails.
     const [draftValues, setDraftValues] = useState<
-        Partial<Record<keyof NewProjectFormValues["privacy"], string>>
+        Partial<Record<DelayField, string>>
     >({});
 
     const getDisplayValue = (
-        field: keyof NewProjectFormValues["privacy"],
+        field: DelayField,
         fallback: number
     ) => draftValues[field] ?? fallback.toString();
     // The dates follow the delays being typed, as the STATS tab will show them once saved.
@@ -99,7 +102,7 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
     return (
         <Box sx={{ mb: 5 }}>
             <Typography variant="h6">
-                Data privacy delays
+                Data privacy delays and license
                 <PrivacyStatusInfo />
             </Typography>
             <Typography variant="body2" color="text.secondary" gutterBottom sx={{ mb: 3 }}>
@@ -159,6 +162,32 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
                     }}
                 />
             </Stack>
+
+            <TextField
+                select
+                fullWidth
+                required
+                label="Data license"
+                value={values.license}
+                onChange={(e) => onChange({ license: e.target.value as DataLicense })}
+                size="small"
+                sx={{ mt: 3 }}
+                helperText={
+                    <>
+                        Applies to the data other users may export once the project is Public (particle data)
+                        and Open (EcoTaxa classifications), and written in the metadata of every export.{" "}
+                        <Link href={dataLicenseOption(values.license).url} target="_blank" rel="noopener noreferrer">
+                            Read the {dataLicenseOption(values.license).label} license
+                        </Link>
+                    </>
+                }
+            >
+                {DATA_LICENSE_OPTIONS.map((option) => (
+                    <MenuItem key={option.id} value={option.id}>
+                        {option.label}: {option.description}
+                    </MenuItem>
+                ))}
+            </TextField>
         </Box>
     );
 };

@@ -1,3 +1,5 @@
+import type { DataLicense } from "../utils/dataLicense";
+
 export interface NewProjectFormValues {
     rootFolderPath: string;
 
@@ -59,5 +61,7 @@ export interface NewProjectFormValues {
         privateMonths: number;
         visibleMonths: number;
         publicMonths: number;
+        /** License of the data once the project is Public / Open, chosen next to the delays. */
+        license: DataLicense;
     };
 }

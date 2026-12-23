@@ -1,6 +1,7 @@
 import { isValidEmail } from "@/shared/utils/validation";
 import type { NewProjectFormValues } from "../types/newProject.types";
 import type { MinimalUserModel, Project } from "../api/projects.api";
+import { dataLicenseOption, DEFAULT_DATA_LICENSE } from "./dataLicense";
 
 /**
  * Helpers shared by the New Project form and the project Metadata / Security
@@ -8,8 +9,8 @@ import type { MinimalUserModel, Project } from "../api/projects.api";
  * backend→form mapping so the three screens can never drift apart.
  */
 
-/** Default privacy delays (in months) applied to a new project. */
-export const DEFAULT_PRIVACY = { privateMonths: 2, visibleMonths: 24, publicMonths: 36 } as const;
+/** Default privacy delays (in months) and data license applied to a new project. */
+export const DEFAULT_PRIVACY = { privateMonths: 2, visibleMonths: 24, publicMonths: 36, license: DEFAULT_DATA_LICENSE } as const;
 
 export const createEmptyProjectFormValues = (): NewProjectFormValues => ({
     rootFolderPath: "",
@@ -245,11 +246,12 @@ export const mapProjectPrivileges = (project: Project): NewProjectFormValues["pr
     })),
 ];
 
-/** Privacy delays from a backend project, with the creation defaults for missing values. */
+/** Privacy delays and data license from a backend project, with the creation defaults for missing values. */
 export const mapProjectPrivacy = (project: Project): NewProjectFormValues["privacy"] => ({
     privateMonths: project.privacy_duration ?? DEFAULT_PRIVACY.privateMonths,
     visibleMonths: project.visible_duration ?? DEFAULT_PRIVACY.visibleMonths,
     publicMonths: project.public_duration ?? DEFAULT_PRIVACY.publicMonths,
+    license: dataLicenseOption(project.data_license).id,
 });
 
 /** Full form state from a backend project (the Metadata tab's initial values). */

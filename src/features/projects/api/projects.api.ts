@@ -2,6 +2,7 @@ import { ApiError, http, httpText, httpBlob } from "@/shared/api/http";
 import { queryClient } from "@/shared/api/queryClient";
 import type { SearchFilter, SearchInfo } from "@/shared/types/api";
 import type { ProjectPrivacyStatus } from "../utils/projectAccess";
+import type { DataLicense } from "../utils/dataLicense";
 
 // The filter condition type lives in shared (the generic server-table hook
 // needs it); re-exported here so feature code keeps importing it from the API.
@@ -60,6 +61,8 @@ export interface Project {
     time_duration_check?: boolean;
     /** Warn about the samples without a CTD file; disabled on a project without CTD. */
     ctd_check?: boolean;
+    /** License of the data once other users may export them, written in the export metadata. */
+    data_license?: DataLicense;
     ecotaxa_instance_id?: number | null;
     ecotaxa_project_id?: number | null;
     privacy_duration?: number;
@@ -229,6 +232,7 @@ export interface PublicProjectRequestCreationModel {
     filtered_project?: boolean;
     time_duration_check?: boolean;
     ctd_check?: boolean;
+    data_license?: DataLicense;
     privacy_duration: number;
     visible_duration: number;
     public_duration: number;
@@ -270,6 +274,7 @@ export interface PublicProjectUpdateModel {
     filtered_project?: boolean;
     time_duration_check?: boolean;
     ctd_check?: boolean;
+    data_license?: DataLicense;
     privacy_duration?: number;
     visible_duration?: number;
     public_duration?: number;

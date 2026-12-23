@@ -831,6 +831,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-K3** | Update success (PATCH) | Valid security data; `PATCH /projects/101` mocked OK. | Change a privacy delay (6 → 12) and click **SAVE**. | • `PATCH /projects/101` is called.<br>• The "Security settings updated successfully!" snackbar appears. |
 | **TC-K4** | Timeline follows the privacy status | The tab receives `privacyStatus="public"`. | Render the tab. | • The steps read Private, Visible, Public, Open; the reached ones are ticked and Public is the current step (`aria-current="step"`).<br>• The delays are described as counted in months from the acquisition date of the project's oldest sample. |
 | **TC-K5** | Load error shows an alert, not the form | `POST /projects/searches` answers 500. | Render the tab. | • An error alert is shown.<br>• No **SAVE** button: a form of defaults is never offered (saving it would wipe the real settings). |
+| **TC-K7** | Data license | The project's `data_license` is `CC0-1.0`; `PATCH /projects/101` mocked OK. | Render the tab, pick **CC BY-NC 4.0** in **Data license**, click **SAVE**. | • The select shows "CC0 1.0" and links to its Creative Commons page.<br>• The PATCH carries `data_license: "CC-BY-NC-4.0"` with the delays. |
 | **TC-K6** | Start of the delays | The tab receives `oldestSampleDate` "2019-10-12T15:15:16Z", then `null`. | Render the tab. | • "Oldest sample: 2019-10-12 (UTC)".<br>• With no sample: "No sample yet: the delays have not started." |
 
 ### L. `useNewProjectForm` Hook (unit)
@@ -857,6 +858,7 @@ The tab reads `GET /projects/:id/stats` (`useProjectStats`), one call for every 
 | **TC-L12** | The picked EcoTaxa project is linked | An EcoTaxa account and an existing EcoTaxa project ID are set. | Call `handleSubmit`. | The POST carries that EcoTaxa project ID and does not ask for a new EcoTaxa project. |
 | **TC-L13** | Depth offset follows the instrument | The hook is initialized. | Pick UVP5HD, then UVP6LP; set 0.5 and pick UVP5Z; clear it and change the serial number. | • Empty at start, 1.2 for the UVP5, empty again for the UVP6.<br>• Once set by the user, the offset no longer follows the instrument. |
 | **TC-L14** | Empty depth offset sent as null | A valid form whose offset is empty. | Call `handleSubmit`. | The POST carries `override_depth_offset: null`. |
+| **TC-L15** | Data license of a new project | A valid form. | Call `handleSubmit`; in a second form, pick CC0 1.0 and call it. | The license starts at CC BY 4.0; the POSTs carry `data_license` "CC-BY-4.0" then "CC0-1.0". |
 
 ### M. Project Metadata Section (`ProjectMetadataSection`)
 
@@ -1501,7 +1503,7 @@ The front mirrors the backend policy to hide what would be refused: roles `admin
 | **TC-AL6** | Chip labels | None. | Call `privacyLabel` and `roleLabel`. | Private / Visible / Public / Open; Admin / Manager / Member / none for a user. |
 | **TC-AL7** | Hook reads the auth store | Logged in as a member of a visible project. | Render `useProjectAccess(project)`. | role member, privacy visible, `import` allowed, `manage` refused. |
 | **TC-AL8** | Unknown project | The project is still loading (`undefined`). | Render the hook as a user, then as an admin. | Only `see` for the user; everything for the admin. |
-| **TC-AL9** | Privacy info point | None. | Hover the ⓘ of `PrivacyStatusInfo`. | The tooltip defines Private, Visible, Public and Open, in that order, as what a user without privilege may do. It sits wherever the delays are set or a status is shown: **Data privacy delays** (new project, SECURITY tab), the STATS timeline, the chip of the project page, the **Privacy** columns of the projects page and the admin projects tab, the admin **Projects by privacy** chart, and the Explore status filter and table. |
+| **TC-AL9** | Privacy info point | None. | Hover the ⓘ of `PrivacyStatusInfo`. | The tooltip defines Private, Visible, Public and Open, in that order, as what a user without privilege may do. Public and Open mention the project's data license. It sits wherever the delays are set or a status is shown: **Data privacy delays and license** (new project, SECURITY tab), the STATS timeline, the chip of the project page, the **Privacy** columns of the projects page and the admin projects tab, the admin **Projects by privacy** chart, and the Explore status filter and table. |
 
 ### AM. Sample Details Page access gates (`SampleDetailsPage`)
 

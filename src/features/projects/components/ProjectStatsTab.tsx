@@ -65,6 +65,8 @@ interface ProjectStatsTabProps {
     onLinkProject?: () => void;
     /** Shown above everything, e.g. why the project data is hidden. */
     notice?: React.ReactNode;
+    /** The project's data license (SPDX id), shown under the privacy timeline. */
+    dataLicense?: string;
 }
 
 /**
@@ -75,7 +77,7 @@ interface ProjectStatsTabProps {
  * link card, each offered only to who can act on it.
  */
 export const ProjectStatsTab: React.FC<ProjectStatsTabProps> = ({
-    projectId, ecoTaxaLinked, ecoTaxaProjectUrl, onImportData, canOpenSamples = false, onLinkProject, notice,
+    projectId, ecoTaxaLinked, ecoTaxaProjectUrl, onImportData, canOpenSamples = false, onLinkProject, notice, dataLicense,
 }) => {
     const { data: stats, isPending, isError, error } = useProjectStats(projectId);
     const hasSamples = stats !== undefined && stats.counts.samples > 0;
@@ -119,7 +121,7 @@ export const ProjectStatsTab: React.FC<ProjectStatsTabProps> = ({
                 ) : (
                     <>
                         <ProjectStatsCounters counts={stats.counts} />
-                        <ProjectPrivacyTimeline privacy={stats.privacy} />
+                        <ProjectPrivacyTimeline privacy={stats.privacy} dataLicense={dataLicense} />
                         {hasSamples ? (
                             <>
                                 {stats.raw_backup && <ProjectRawBackupSection rawBackup={stats.raw_backup} projectId={projectId} />}

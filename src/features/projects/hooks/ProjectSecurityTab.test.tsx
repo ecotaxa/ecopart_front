@@ -13,6 +13,7 @@ const mockSecurityData = {
     privacy_duration: 6,
     visible_duration: 12,
     public_duration: 48,
+    data_license: 'CC0-1.0',
     managers: [{ user_id: 1, first_name: 'John', last_name: 'Doe' }],
     members: [{ user_id: 2, first_name: 'Jane', last_name: 'Smith' }],
     contact: { user_id: 1, first_name: 'John', last_name: 'Doe' }
@@ -161,5 +162,30 @@ describe('ProjectSecurityTab (Functional)', () => {
 
         expect(await screen.findByRole('alert')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^SAVE$/i })).not.toBeInTheDocument();
+    });
+
+    // TC-K7: the data license is chosen next to the delays and saved with them
+    it('TC-K7: shows the project data license and saves the one picked', async () => {
+        const user = userEvent.setup();
+        let body: Record<string, unknown> | null = null;
+        server.use(
+            http.patch('*/projects/101', async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>;
+                return HttpResponse.json({}, { status: 200 });
+            })
+        );
+
+        renderWithRouter(<ProjectSecurityTab projectId={101} />);
+
+        const select = await screen.findByRole('combobox', { name: /Data license/i });
+        expect(select).toHaveTextContent('CC0 1.0');
+        expect(screen.getByRole('link', { name: 'Read the CC0 1.0 license' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/zero/1.0/');
+
+        await user.click(select);
+        await user.click(await screen.findByRole('option', { name: /^CC BY-NC 4\.0/ }));
+        await user.click(screen.getByRole('button', { name: /^SAVE$/i }));
+
+        expect(await screen.findByText('Security settings updated successfully!')).toBeInTheDocument();
+        expect(body).toMatchObject({ data_license: 'CC-BY-NC-4.0', privacy_duration: 6 });
     });
 });
