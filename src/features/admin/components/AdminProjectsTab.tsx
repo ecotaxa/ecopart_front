@@ -157,6 +157,24 @@ export default function AdminProjectsTab() {
         countColumn<Project>("nbr_sample", "Samples"),
         countColumn<Project>("nbr_ctd_sample", "Samples with CTD"),
         {
+            field: "project_creation_utc_date_time",
+            headerName: "Creation date",
+            width: 130,
+            valueGetter: (_value, row) =>
+                row.project_creation_utc_date_time
+                    ? new Date(row.project_creation_utc_date_time).toLocaleDateString()
+                    : "",
+        },
+        {
+            field: "project_modification_utc_date_time",
+            headerName: "Modification date",
+            width: 150,
+            valueGetter: (_value, row) =>
+                row.project_modification_utc_date_time
+                    ? new Date(row.project_modification_utc_date_time).toLocaleDateString()
+                    : "—",
+        },
+        {
             field: "managers",
             headerName: "Managers",
             flex: 1,

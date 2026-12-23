@@ -21,6 +21,8 @@ export interface AdminUser {
     user_planned_usage: string;
     is_admin: boolean;
     user_creation_utc_date_time: string;
+    /** Last change of the profile, not of the password; null when none is known. */
+    user_modification_utc_date_time?: string | null;
     valid_email?: boolean;
     deleted?: string | null;
 

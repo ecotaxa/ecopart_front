@@ -774,6 +774,7 @@ cell. Accessibility scenarios are tagged **♿** in the ID column.
 | **TC-I14** | Project not found | The project search returns no project. | Navigate to `/projects/101`. | "Project not found" is shown and no tab is rendered. |
 | **TC-I15** | No access | The project search answers 401 (after the refresh retry) or 403. | Navigate to `/projects/101`. | "No access to this project" is shown and no tab is rendered. |
 | **TC-I16** | Stats tab with data | A project member; `GET /projects/101/stats` answers a populated project. | Open `/projects/101/stats`. | The privacy timeline, the sample map and the EcoTaxa classification state are shown; no **IMPORT DATA** card. |
+| **TC-I17** | Creation and modification dates | The project carries `project_modification_utc_date_time`, or null. | Open `/projects/101/metadata`. | "Creation date: … · Modification date: …" heads the tab, in UTC; a dash when no modification is known. |
 
 ### I2. Project Stats Tab (`ProjectStatsTab`)
 
@@ -1386,6 +1387,7 @@ Members and admins change the status on each card: **VALIDATE** (graphs shown) a
 | **TC-AP17** *(API)* | `searchRorOrganisations` encodes the name | MSW captures `GET /organisations/ror`. | Call with "https://ror.org/05r5y6641". | The `name` query parameter is the URL as typed and the matches are returned. |
 | **TC-AP18** | Edit: not in EDMO, ROR id and name, save | `GET /organisations/edmo` finds nothing, `GET /organisations/ror` finds ROR 05r5y6641. | Click a row, search EDMO, then ROR, pick the ROR entry, click **Use the ROR name**, **Save**. | • "No EDMO organisation found: search ROR below" is shown.<br>• The ROR page link is `https://ror.org/05r5y6641`.<br>• `PATCH /organisations/:id` carries the ROR name and `organisation_ror_id: "05r5y6641"`. |
 | **TC-AP19** | Remove the ROR id | An organisation with ROR id 05r5y6641. | Click its row, **Remove the ROR id**, **Save**. | `PATCH /organisations/:id` carries `{ organisation_ror_id: null }`. |
+| **TC-AP20** | Modification date column | One organisation with `organisation_modification_utc_date_time`, one without. | Render the tab, click the **Modification date** header. | • The date is shown, a dash without one.<br>• The search sorts on `organisation_modification_utc_date_time`. |
 
 ### AG. Admin — Projects Tab (`AdminProjectsTab`)
 

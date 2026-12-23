@@ -89,10 +89,11 @@ describe('SampleDetailsPage', () => {
     });
 
     it('shows the context of the sample, with the EcoTaxa link filtered on the sample', async () => {
-        mockApi({ ecotaxa_sample_imported: true, ecotaxa_sample_id: 4242 }, { ...loginAsRole('user'), privacy_status: 'visible' });
+        mockApi({ ecotaxa_sample_imported: true, ecotaxa_sample_id: 4242, sample_modification_utc_date_time: '2026-12-21T09:30:00.000Z' }, { ...loginAsRole('user'), privacy_status: 'visible' });
         renderPage();
 
         expect(await screen.findByText('tara_093_00_a')).toBeInTheDocument();
+        expect(screen.getByLabelText('Sample modification date')).toHaveValue('UTC  2026-12-21 09:30:00');
         expect(screen.getByLabelText('File name')).toHaveValue('20110311194210');
         expect(await screen.findByLabelText('EcoPart project name')).toHaveValue('uvp5_sn000_tara2011');
 

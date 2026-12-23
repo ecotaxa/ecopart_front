@@ -68,6 +68,8 @@ export interface Project {
     /** Computed server-side from the oldest sample date and the three delays; never recomputed here. */
     privacy_status?: ProjectPrivacyStatus;
     project_creation_utc_date_time?: string;
+    /** Last change of the project or of its members; null when none is known. */
+    project_modification_utc_date_time?: string | null;
     /** Acquisition date of the oldest sample, where the privacy delays start; null while the project has no sample. */
     oldest_sample_utc_date_time?: string | null;
     /** Omitted by the backend for a user without privilege on the project. */
@@ -713,6 +715,8 @@ export interface SampleData {
     sample_id: number;
     sample_name: string;
     sample_creation_utc_date_time?: string;
+    /** Last change (QC, CTD, EcoTaxa, position used); null when none is known. */
+    sample_modification_utc_date_time?: string | null;
     sampling_utc_date_time?: string;
     filename?: string;
     sample_type_label?: string;

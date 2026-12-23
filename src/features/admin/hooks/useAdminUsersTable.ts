@@ -22,6 +22,7 @@ const USER_FIELDS: ServerFields = {
     email: { sort: "email", filter: "email" },
     organisation: { sort: "organisation", filter: "organisation" },
     user_creation_utc_date_time: { sort: "user_creation_utc_date_time" },
+    user_modification_utc_date_time: { sort: "user_modification_utc_date_time" },
     is_admin: { sort: "is_admin" },
 };
 
