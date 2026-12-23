@@ -118,6 +118,15 @@ export default function AdminOrganisationsTab() {
                     ? new Date(row.organisation_creation_utc_date_time).toLocaleDateString()
                     : "",
         },
+        {
+            field: "organisation_modification_utc_date_time",
+            headerName: "Modification date",
+            width: 150,
+            valueGetter: (_value, row) =>
+                row.organisation_modification_utc_date_time
+                    ? new Date(row.organisation_modification_utc_date_time).toLocaleDateString()
+                    : "—",
+        },
     ];
 
     const actionsDisabled = selectionCount === 0 || isActionRunning;

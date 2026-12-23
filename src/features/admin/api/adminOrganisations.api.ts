@@ -21,6 +21,8 @@ export interface AdminOrganisation {
     /** ROR id, e.g. "05r5y6641", for an organisation that is not in EDMO. */
     organisation_ror_id: string | null;
     organisation_creation_utc_date_time: string;
+    /** Last change or merge; null when none is known. */
+    organisation_modification_utc_date_time?: string | null;
     user_count: number;
 }
 

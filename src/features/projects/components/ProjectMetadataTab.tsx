@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { Box, Button, Snackbar, Alert, CircularProgress } from "@mui/material";
+import { Box, Button, Snackbar, Alert, CircularProgress, Typography } from "@mui/material";
 
 import SectionCard from "@/shared/components/SectionCard";
 import Grid from "@mui/material/Grid";
@@ -15,6 +15,8 @@ import { QualityControlPreferencesSection } from "./QualityControlPreferencesSec
 import { EcoTaxaLinkSection } from "./EcoTaxaLinkSection";
 
 import { useProjectMetadataTab } from "@/features/projects/hooks/useProjectMetadataTab";
+import type { Project } from "@/features/projects/api/projects.api";
+import { formatUtcDateTime } from "@/features/projects/utils/sampleFormat";
 import { useProjectFormHandlers } from "@/features/projects/hooks/useProjectFormHandlers";
 
 interface ProjectMetadataTabProps {
@@ -22,6 +24,8 @@ interface ProjectMetadataTabProps {
     projectId: number;
     /** Show the metadata without any way to change it (the user may not manage the project). */
     readOnly?: boolean;
+    /** The project shown, for its creation and modification dates. */
+    project?: Pick<Project, "project_creation_utc_date_time" | "project_modification_utc_date_time">;
 }
 
 /**
@@ -29,7 +33,7 @@ interface ProjectMetadataTabProps {
  * Displays and allows editing of a project's metadata.
  * Structure matches NewProjectPage exactly.
  */
-export const ProjectMetadataTab: React.FC<ProjectMetadataTabProps> = ({ projectId, readOnly = false }) => {
+export const ProjectMetadataTab: React.FC<ProjectMetadataTabProps> = ({ projectId, readOnly = false, project }) => {
     // 1. Connect to the "Brain" (Hook)
     const {
         values,
@@ -95,6 +99,14 @@ export const ProjectMetadataTab: React.FC<ProjectMetadataTabProps> = ({ projectI
     // and width across all project tabs).
     return (
         <SectionCard>
+
+                {project?.project_creation_utc_date_time && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        Creation date: {formatUtcDateTime(project.project_creation_utc_date_time)}
+                        {" · "}
+                        Modification date: {formatUtcDateTime(project.project_modification_utc_date_time) || "—"}
+                    </Typography>
+                )}
 
                 {/* No "Load metadata" button in edit mode: the folder metadata was applied at creation. */}
                 {hasRootFolder && (

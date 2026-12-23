@@ -13,6 +13,8 @@ const PROJECT_FIELDS: ServerFields = {
     ecotaxa_project_name: { sort: "ecotaxa_project_name", filter: "ecotaxa_project_name" },
     root_folder_path: { sort: "root_folder_path", filter: "root_folder_path" },
     nbr_sample: { sort: "nbr_sample", filter: "nbr_sample", type: "number" },
+    project_creation_utc_date_time: { sort: "project_creation_utc_date_time" },
+    project_modification_utc_date_time: { sort: "project_modification_utc_date_time" },
     nbr_ctd_sample: { sort: "nbr_ctd_sample", filter: "nbr_ctd_sample", type: "number" },
 };
 

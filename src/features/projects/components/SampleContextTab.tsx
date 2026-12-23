@@ -62,6 +62,12 @@ export function SampleContextTab({ project, sample, canOpenTasks = true }: Sampl
                                 value={formatUtcDateTime(sample.sample_creation_utc_date_time)}
                             />
                         </Grid>
+                        <Grid size={{ xs: 12, md: 6 }}>
+                            <ReadOnlyField
+                                label="Sample modification date"
+                                value={formatUtcDateTime(sample.sample_modification_utc_date_time)}
+                            />
+                        </Grid>
                     </Grid>
                 </Box>
 

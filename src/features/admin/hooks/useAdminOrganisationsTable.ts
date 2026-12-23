@@ -15,6 +15,7 @@ const ORGANISATION_FIELDS: ServerFields = {
     organisation_ror_id: { sort: "organisation_ror_id", filter: "organisation_ror_id" },
     user_count: { sort: "user_count", filter: "user_count", type: "number" },
     organisation_creation_utc_date_time: { sort: "organisation_creation_utc_date_time" },
+    organisation_modification_utc_date_time: { sort: "organisation_modification_utc_date_time" },
 };
 
 /** React Query key of the admin organisation lists; invalidate it to refresh them. */

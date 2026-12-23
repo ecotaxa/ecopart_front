@@ -481,6 +481,18 @@ describe('ProjectDetailsPage (Functional)', () => {
         expect(screen.queryByRole('button', { name: /^SAVE$/i })).not.toBeInTheDocument();
     }, 15000);
 
+    // TC-I17: the METADATA tab shows when the project was created and last modified
+    it.each([
+        ['2026-12-21T09:30:00.000Z', 'UTC 2026-12-21 09:30:00'],
+        [null, '—'],
+    ])('TC-I17: shows the creation and modification dates on the METADATA tab (%s)', async (modified, shown) => {
+        mockProjectFetch('member', { project_modification_utc_date_time: modified });
+
+        renderPage('/projects/101/metadata');
+
+        expect(await screen.findByText(`Creation date: UTC 2026-01-01 00:00:00 · Modification date: ${shown}`)).toBeInTheDocument();
+    }, 15000);
+
     // TC-I16: the STATS tab shows the statistics of a project with data
     it('TC-I16: shows the project statistics on the STATS tab once the project has samples', async () => {
         mockProjectFetch('member', { ecotaxa_project_id: 1234 });

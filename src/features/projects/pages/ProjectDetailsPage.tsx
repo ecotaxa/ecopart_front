@@ -301,7 +301,7 @@ export default function ProjectDetailsPage() {
                                 />
                             )}
 
-                            {currentTab === "metadata" && <ProjectMetadataTab projectId={projectId} readOnly={!access.can.manage} />}
+                            {currentTab === "metadata" && <ProjectMetadataTab projectId={projectId} project={project} readOnly={!access.can.manage} />}
 
                             {currentTab === "data" && (
                                 <ProjectDataTab

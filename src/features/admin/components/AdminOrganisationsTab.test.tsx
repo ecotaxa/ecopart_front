@@ -71,6 +71,18 @@ describe('AdminOrganisationsTab', () => {
         await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.sort_by).toBe('asc(organisation_name)'));
     });
 
+    it('TC-AP20: shows the modification date, or a dash, and sorts on it', async () => {
+        const user = userEvent.setup();
+        const modified = '2026-12-21T12:00:00.000Z';
+        mockSearch([{ ...LOV, organisation_modification_utc_date_time: modified }, SORBONNE]);
+
+        renderTab();
+
+        expect(await screen.findByText(new Date(modified).toLocaleDateString())).toBeInTheDocument();
+        await user.click(screen.getByRole('columnheader', { name: 'Modification date' }));
+        await waitFor(() => expect(searchCalls[searchCalls.length - 1]?.sort_by).toContain('asc(organisation_modification_utc_date_time)'));
+    });
+
     it('TC-AP2: filters the organisations with neither EDMO nor ROR id', async () => {
         const user = userEvent.setup();
         mockSearch([LOV]);

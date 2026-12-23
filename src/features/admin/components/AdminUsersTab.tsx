@@ -195,6 +195,15 @@ export default function AdminUsersTab() {
                     : "",
         },
         {
+            field: "user_modification_utc_date_time",
+            headerName: "Modification date",
+            width: 150,
+            valueGetter: (_value, row) =>
+                row.user_modification_utc_date_time
+                    ? new Date(row.user_modification_utc_date_time).toLocaleDateString()
+                    : "—",
+        },
+        {
             field: "manager_count",
             headerName: "Manager",
             width: 100,
