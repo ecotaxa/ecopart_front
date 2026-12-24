@@ -14,7 +14,7 @@ const linkLabels = (popup: ReturnType<typeof samplePopup>) => popup.links.map((l
 describe('samplePopup', () => {
     it('names the project and the instrument, and links to the sample and project pages in a new tab', () => {
         const popup = samplePopup(sample(), false);
-        expect(popup.details).toEqual(['Tara Oceans 2009 [1]', 'UVP5HD · Public']);
+        expect(popup.details).toEqual(['Tara Oceans 2009 [1]', 'UVP5HD · Open']);
         expect(popup.links).toEqual([
             { label: 'Open sample', to: '/projects/1/samples/101', newTab: true },
             { label: 'Open project', to: '/projects/1/stats', newTab: true },

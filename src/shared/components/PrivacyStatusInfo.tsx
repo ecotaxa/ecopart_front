@@ -11,15 +11,15 @@ const PRIVACY_STATUS_DEFINITIONS: readonly { label: string; definition: string }
         definition: "the user can see the project's metadata and stats, enough to request access, but nothing else (no sample list, no QC graphs, no export). A project with no dated sample stays private.",
     },
     {
-        label: "Visible",
+        label: "Public",
         definition: "the user can also see the figures, meaning the sample list, sample details and QC graphs. Still no export.",
     },
     {
-        label: "Public",
+        label: "Open",
         definition: "the user can also download the binned particle export, under the data license of the project.",
     },
     {
-        label: "Open",
+        label: "Open+",
         definition: "the user can also download the EcoTaxa classification data, under the same license. This is the final status, reached once all three delays have passed.",
     },
 ];

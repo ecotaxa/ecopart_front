@@ -27,7 +27,7 @@ function AccessContact({ project }: { project: Pick<Project, "contact" | "manage
 export function ProjectPrivacyNotice({ project }: { project: Pick<Project, "contact" | "managers"> }) {
     return (
         <Alert severity="info">
-            <AlertTitle>Data hidden until the project becomes visible</AlertTitle>
+            <AlertTitle>Data hidden until the project becomes public</AlertTitle>
             This project is private: its samples and figures are only shown to its members for now.{" "}
             <AccessContact project={project} />
         </Alert>

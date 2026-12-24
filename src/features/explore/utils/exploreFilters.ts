@@ -163,7 +163,7 @@ export const SAMPLE_TYPE_LABELS: Record<ExploreSampleType, string> = {
 
 export const PRIVACY_LABELS: Record<PrivacyStatus, string> = {
     private: "Private",
-    visible: "Visible",
-    public: "Public",
-    open: "Open",
+    visible: "Public",
+    public: "Open",
+    open: "Open+",
 };

@@ -61,7 +61,7 @@ export interface NewProjectFormValues {
         privateMonths: number;
         visibleMonths: number;
         publicMonths: number;
-        /** License of the data once the project is Public / Open, chosen next to the delays. */
+        /** License of the data once the project is Open / Open+, chosen next to the delays. */
         license: DataLicense;
     };
 }

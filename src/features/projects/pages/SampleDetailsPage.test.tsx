@@ -177,7 +177,7 @@ describe('SampleDetailsPage', () => {
         mockApi({}, { ...loginAsRole('user'), privacy_status: 'private' });
         renderPage();
 
-        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Data hidden until the project becomes public/i)).toBeInTheDocument();
         expect(screen.queryByText(/Failed to load the sample/i)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'DELETE' })).not.toBeInTheDocument();
         expect(requests).not.toContain('GET /projects/555/samples/9');

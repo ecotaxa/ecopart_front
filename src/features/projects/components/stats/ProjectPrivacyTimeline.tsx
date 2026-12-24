@@ -9,7 +9,7 @@ import StatsSection from "./StatsSection";
 /**
  * The privacy timeline of the project: the four statuses, the reached ones ticked,
  * each with the date it is (or will be) reached, counted from the oldest sample;
- * then the license of the data exported once the project is Public and Open.
+ * then the license of the data exported once the project is Open and Open+.
  */
 export default function ProjectPrivacyTimeline({ privacy, dataLicense }: { privacy: ProjectStatsPrivacy; dataLicense?: string }) {
     const license = dataLicenseOption(dataLicense);
@@ -27,7 +27,7 @@ export default function ProjectPrivacyTimeline({ privacy, dataLicense }: { priva
             />
             {dataLicense !== undefined && (
                 <Typography variant="body2" sx={{ mt: 2 }}>
-                    Data license (Public and Open):{" "}
+                    Data license (Open and Open+):{" "}
                     <Link href={license.url} target="_blank" rel="noopener noreferrer" fontWeight="bold">
                         {license.label}
                     </Link>

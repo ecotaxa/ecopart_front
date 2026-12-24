@@ -117,7 +117,7 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
                     fullWidth
                     required
                     type="number"
-                    label="Delay until visible"
+                    label="Delay until public"
                     value={getDisplayValue("privateMonths", values.privateMonths)}
                     onChange={createNumberFieldChangeHandler("privateMonths", onChange, setDraftValues)}
                     onBlur={createNumberFieldBlurHandler("privateMonths", onChange, setDraftValues)}
@@ -133,7 +133,7 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
                     fullWidth
                     required
                     type="number"
-                    label="Delay until public"
+                    label="Delay until open"
                     value={getDisplayValue("visibleMonths", values.visibleMonths)}
                     onChange={createNumberFieldChangeHandler("visibleMonths", onChange, setDraftValues)}
                     onBlur={createNumberFieldBlurHandler("visibleMonths", onChange, setDraftValues)}
@@ -149,7 +149,7 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
                     fullWidth
                     required
                     type="number"
-                    label="Delay until open"
+                    label="Delay until open+"
                     value={getDisplayValue("publicMonths", values.publicMonths)}
                     onChange={createNumberFieldChangeHandler("publicMonths", onChange, setDraftValues)}
                     onBlur={createNumberFieldBlurHandler("publicMonths", onChange, setDraftValues)}
@@ -174,8 +174,8 @@ const DataPrivacySectionImpl: React.FC<DataPrivacySectionProps> = ({
                 sx={{ mt: 3 }}
                 helperText={
                     <>
-                        Applies to the data other users may export once the project is Public (particle data)
-                        and Open (EcoTaxa classifications), and written in the metadata of every export.{" "}
+                        Applies to the data other users may export once the project is Open (particle data)
+                        and Open+ (EcoTaxa classifications), and written in the metadata of every export.{" "}
                         <Link href={dataLicenseOption(values.license).url} target="_blank" rel="noopener noreferrer">
                             Read the {dataLicenseOption(values.license).label} license
                         </Link>

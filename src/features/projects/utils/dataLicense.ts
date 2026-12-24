@@ -1,6 +1,6 @@
 /**
  * The license under which a project's data may be reused once other users may export them
- * (Public: binned export, Open: EcoTaxa export). Mirrors DATA_LICENSES in ecopart_back
+ * (Open: binned export, Open+: EcoTaxa export). Mirrors DATA_LICENSES in ecopart_back
  * `domain/entities/project.ts`: SPDX identifiers, written as is in the export metadata
  * (`project_data_license` of `metadata/projects.tsv`). The Creative Commons choices of EcoTaxa;
  * CC BY 4.0, the license of Argo data, is the default.
