@@ -19,6 +19,10 @@ import type { MinimalUserModel, Project, SearchFilter } from "../api/projects.ap
 
 export type ProjectRole = "admin" | "manager" | "member" | "user";
 
+/**
+ * The four statuses, by their backend ids. Shown as Private, Public, Open and Open+ (PRIVACY_LABELS):
+ * the ids keep the former names of the last three (visible, public, open).
+ */
 export type ProjectPrivacyStatus = "private" | "visible" | "public" | "open";
 
 export type ProjectAction =
@@ -44,9 +48,9 @@ type AccessUser = Pick<User, "user_id" | "is_admin">;
 
 const PRIVACY_LABELS: Record<ProjectPrivacyStatus, string> = {
     private: "Private",
-    visible: "Visible",
-    public: "Public",
-    open: "Open",
+    visible: "Public",
+    public: "Open",
+    open: "Open+",
 };
 
 const ROLE_LABELS: Record<ProjectRole, string | null> = {

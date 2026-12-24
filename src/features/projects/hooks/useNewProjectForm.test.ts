@@ -348,6 +348,34 @@ describe('useNewProjectForm Hook (Unit)', () => {
         expect(body).toMatchObject({ override_depth_offset: null });
     });
 
+    // TC-L15: a new project's data are CC BY 4.0 unless another license is picked
+    it('TC-L15: should send CC BY 4.0 as data license by default, or the license picked', async () => {
+        const bodies: Record<string, unknown>[] = [];
+        server.use(
+            http.post('*/projects', async ({ request }) => {
+                bodies.push((await request.json()) as Record<string, unknown>);
+                return HttpResponse.json({ project_id: 5 });
+            })
+        );
+        const first = renderHook(() => useNewProjectForm());
+        expect(first.result.current.values.privacy.license).toBe('CC-BY-4.0');
+        act(() => fillValidValues(first.result.current.updateField));
+        await act(async () => {
+            await first.result.current.handleSubmit();
+        });
+
+        const second = renderHook(() => useNewProjectForm());
+        act(() => {
+            fillValidValues(second.result.current.updateField);
+            second.result.current.updateField('privacy', { license: 'CC0-1.0' });
+        });
+        await act(async () => {
+            await second.result.current.handleSubmit();
+        });
+
+        expect(bodies.map((body) => body.data_license)).toEqual(['CC-BY-4.0', 'CC0-1.0']);
+    });
+
     // TC-L6: The title loaded from the import folder becomes a locked prefix.
     it('TC-L6: should lock the loaded title as a non-erasable prefix after loading metadata', async () => {
         const { result } = renderHook(() => useNewProjectForm());

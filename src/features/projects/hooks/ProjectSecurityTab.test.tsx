@@ -13,6 +13,7 @@ const mockSecurityData = {
     privacy_duration: 6,
     visible_duration: 12,
     public_duration: 48,
+    data_license: 'CC0-1.0',
     managers: [{ user_id: 1, first_name: 'John', last_name: 'Doe' }],
     members: [{ user_id: 2, first_name: 'Jane', last_name: 'Smith' }],
     contact: { user_id: 1, first_name: 'John', last_name: 'Doe' }
@@ -47,8 +48,8 @@ describe('ProjectSecurityTab (Functional)', () => {
 
         // Check Privacy inputs (Months)
         expect(await screen.findByDisplayValue('6')).toBeInTheDocument(); // Private
-        expect(screen.getByDisplayValue('12')).toBeInTheDocument(); // Visible
-        expect(screen.getByDisplayValue('48')).toBeInTheDocument(); // Public
+        expect(screen.getByDisplayValue('12')).toBeInTheDocument(); // Public
+        expect(screen.getByDisplayValue('48')).toBeInTheDocument(); // Open
 
         // Check Privileges rows
         // We expect to find John Doe and Jane Smith in the form
@@ -118,10 +119,10 @@ describe('ProjectSecurityTab (Functional)', () => {
         renderWithRouter(<ProjectSecurityTab projectId={101} privacyStatus="public" />);
 
         await screen.findByDisplayValue('6');
-        const current = screen.getByText('Public').closest('[aria-current="step"]');
+        const current = screen.getByText('Open').closest('[aria-current="step"]');
         expect(current).not.toBeNull();
-        expect(screen.getAllByText(/^(Private|Visible|Public|Open)$/).map((step) => step.textContent)).toEqual([
-            'Private', 'Visible', 'Public', 'Open',
+        expect(screen.getAllByText(/^(Private|Public|Open|Open\+)$/).map((step) => step.textContent)).toEqual([
+            'Private', 'Public', 'Open', 'Open+',
         ]);
         expect(screen.getByText(/counted in months from the acquisition date of the project's oldest sample/i)).toBeInTheDocument();
     });
@@ -134,15 +135,15 @@ describe('ProjectSecurityTab (Functional)', () => {
         const dateUnder = (label: string) => screen.getByText(`${label} :`).nextElementSibling?.textContent;
         // Delays 6, 12 and 48 months chained from 2019-10-12
         expect(dateUnder('Oldest sample')).toBe('2019-10-12');
-        expect(dateUnder('Visibility date')).toBe('2020-04-12');
-        expect(dateUnder('Public date')).toBe('2021-04-12');
-        expect(dateUnder('Open date')).toBe('2025-04-12');
+        expect(dateUnder('Public date')).toBe('2020-04-12');
+        expect(dateUnder('Open date')).toBe('2021-04-12');
+        expect(dateUnder('Open+ date')).toBe('2025-04-12');
 
         await user.clear(privateDelay);
         await user.type(privateDelay, '12');
-        expect(dateUnder('Visibility date')).toBe('2020-10-12');
-        expect(dateUnder('Public date')).toBe('2021-10-12');
-        expect(dateUnder('Open date')).toBe('2025-10-12');
+        expect(dateUnder('Public date')).toBe('2020-10-12');
+        expect(dateUnder('Open date')).toBe('2021-10-12');
+        expect(dateUnder('Open+ date')).toBe('2025-10-12');
         unmount();
 
         renderWithRouter(<ProjectSecurityTab projectId={101} oldestSampleDate={null} />);
@@ -161,5 +162,30 @@ describe('ProjectSecurityTab (Functional)', () => {
 
         expect(await screen.findByRole('alert')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^SAVE$/i })).not.toBeInTheDocument();
+    });
+
+    // TC-K7: the data license is chosen next to the delays and saved with them
+    it('TC-K7: shows the project data license and saves the one picked', async () => {
+        const user = userEvent.setup();
+        let body: Record<string, unknown> | null = null;
+        server.use(
+            http.patch('*/projects/101', async ({ request }) => {
+                body = (await request.json()) as Record<string, unknown>;
+                return HttpResponse.json({}, { status: 200 });
+            })
+        );
+
+        renderWithRouter(<ProjectSecurityTab projectId={101} />);
+
+        const select = await screen.findByRole('combobox', { name: /Data license/i });
+        expect(select).toHaveTextContent('CC0 1.0');
+        expect(screen.getByRole('link', { name: 'Read the CC0 1.0 license' })).toHaveAttribute('href', 'https://creativecommons.org/publicdomain/zero/1.0/');
+
+        await user.click(select);
+        await user.click(await screen.findByRole('option', { name: /^CC BY-NC 4\.0/ }));
+        await user.click(screen.getByRole('button', { name: /^SAVE$/i }));
+
+        expect(await screen.findByText('Security settings updated successfully!')).toBeInTheDocument();
+        expect(body).toMatchObject({ data_license: 'CC-BY-NC-4.0', privacy_duration: 6 });
     });
 });

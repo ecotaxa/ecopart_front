@@ -93,7 +93,7 @@ export default function ExportSelectionRecap({ saved, projects, selection, summa
                                 <Typography variant="body2" sx={{ mt: 1 }}>
                                     {samplesWord(notAllowed.nb_samples)} {notAllowed.nb_samples === 1 ? "is" : "are"} in{" "}
                                     {notAllowed.projects.length === 1 ? "a project" : `${formatCount(notAllowed.projects.length)} projects`}{" "}
-                                    you cannot export from (private or visible, you are not a member):
+                                    you cannot export from (private or public, you are not a member):
                                 </Typography>
                                 <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 3 }}>
                                     {notAllowed.projects.map((project) => {

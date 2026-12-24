@@ -369,8 +369,8 @@ describe('ProjectsPage (Functional)', () => {
 
         expect(await screen.findByText('Other Project')).toBeInTheDocument();
         expect(within(screen.getByRole('columnheader', { name: 'Privacy' })).getByTestId('InfoOutlinedIcon')).toBeInTheDocument();
-        expect(screen.getByText('Open')).toBeInTheDocument();
-        expect(screen.getByText('Visible')).toBeInTheDocument();
+        expect(screen.getByText('Open+')).toBeInTheDocument();
+        expect(screen.getByText('Public')).toBeInTheDocument();
         expect(screen.getByText('Private')).toBeInTheDocument();
         expect(screen.getByText('Manager')).toBeInTheDocument();
         expect(screen.getByText('Member')).toBeInTheDocument();
@@ -471,8 +471,8 @@ describe('ProjectsPage (Functional)', () => {
         renderWithRouter(<ProjectsPage />, { route: '/projects' });
 
         await user.click(await screen.findByRole('combobox', { name: 'Privacy' }));
-        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Any', 'Private', 'Visible', 'Public', 'Open']);
-        await user.click(screen.getByRole('option', { name: 'Open' }));
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Any', 'Private', 'Public', 'Open', 'Open+']);
+        await user.click(screen.getByRole('option', { name: 'Open+' }));
 
         await waitFor(() => expect(sentFilters).toContainEqual([
             { field: 'for_managing', operator: '=', value: true },

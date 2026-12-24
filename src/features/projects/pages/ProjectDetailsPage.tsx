@@ -298,6 +298,7 @@ export default function ProjectDetailsPage() {
                                     canOpenSamples={access.can.figures}
                                     onLinkProject={access.can.manage ? () => navigate(`/projects/${projectId}/metadata#ecotaxa-link`) : undefined}
                                     notice={hiddenDataNotice}
+                                    dataLicense={project?.data_license}
                                 />
                             )}
 

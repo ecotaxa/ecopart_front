@@ -360,6 +360,7 @@ export const useNewProjectForm = () => {
                 privacy_duration: parsePositiveInt(values.privacy.privateMonths),
                 visible_duration: parsePositiveInt(values.privacy.visibleMonths),
                 public_duration: parsePositiveInt(values.privacy.publicMonths),
+                data_license: values.privacy.license,
 
                 contact,
                 managers,

@@ -393,7 +393,7 @@ export default function ProjectsPage() {
                                         ? "Select at least one project"
                                         : canExportSelection
                                             ? "Export the samples of the selected project(s): binned export or archive recovery"
-                                            : "None of the selected projects can be exported yet: they are private or visible, and you are not a member"
+                                            : "None of the selected projects can be exported yet: they are private or public, and you are not a member"
                                 }
                             >
                                 <span>

@@ -375,7 +375,7 @@ describe('AdminProjectsTab', () => {
 
         expect(await screen.findByText('uvp5_sn209_bval57')).toBeInTheDocument();
         expect(within(screen.getByRole('columnheader', { name: 'Privacy' })).getByTestId('InfoOutlinedIcon')).toBeInTheDocument();
-        expect(screen.getByText('Public')).toBeInTheDocument();
+        expect(screen.getByText('Open')).toBeInTheDocument();
         expect(screen.getByText('Private')).toBeInTheDocument();
     });
 
@@ -388,7 +388,7 @@ describe('AdminProjectsTab', () => {
         expect(searchCalls[searchCalls.length - 1]?.filters).toEqual([]);
 
         await user.click(screen.getByRole('combobox', { name: 'Privacy' }));
-        await user.click(await screen.findByRole('option', { name: 'Visible' }));
+        await user.click(await screen.findByRole('option', { name: 'Public' }));
 
         await waitFor(() => {
             expect(searchCalls[searchCalls.length - 1]?.filters).toEqual([

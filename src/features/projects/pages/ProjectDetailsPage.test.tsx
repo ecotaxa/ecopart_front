@@ -89,7 +89,7 @@ describe('ProjectDetailsPage (Functional)', () => {
 
         // A project opens on STATS, here the notice of a private project, not on METADATA
         expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
-        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Data hidden until the project becomes public/i)).toBeInTheDocument();
         expect(screen.queryByLabelText(/Project acronym/i)).not.toBeInTheDocument();
     }, 15000);
 
@@ -423,9 +423,9 @@ describe('ProjectDetailsPage (Functional)', () => {
     // TC-I10: the privacy status computed by the backend is shown to everyone
     it.each([
         ['user', 'private', 'Private'],
-        ['user', 'visible', 'Visible'],
-        ['member', 'public', 'Public'],
-        ['manager', 'open', 'Open'],
+        ['user', 'visible', 'Public'],
+        ['member', 'public', 'Open'],
+        ['manager', 'open', 'Open+'],
     ] as const)('TC-I10: shows the privacy chip to a %s (%s -> %s)', async (role, privacy_status, label) => {
         mockProjectFetch(role, { privacy_status });
 
@@ -449,7 +449,7 @@ describe('ProjectDetailsPage (Functional)', () => {
 
         await screen.findByRole('heading', { name: 'Test Project' });
         expect(screen.getByRole('tab', { name: /STATS/i })).toHaveAttribute('aria-selected', 'true');
-        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Data hidden until the project becomes public/i)).toBeInTheDocument();
     }, 15000);
 
     // TC-I12: a user on a private project is told why the data is hidden and whom to ask
@@ -458,7 +458,7 @@ describe('ProjectDetailsPage (Functional)', () => {
 
         renderPage('/projects/101/stats');
 
-        expect(await screen.findByText(/Data hidden until the project becomes visible/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Data hidden until the project becomes public/i)).toBeInTheDocument();
         // The contact is the first manager of the fixture (another account).
         expect(screen.getByRole('link', { name: 'user2@test.com' })).toHaveAttribute('href', 'mailto:user2@test.com');
         expect(screen.queryByRole('button', { name: /IMPORT DATA/i })).not.toBeInTheDocument();

@@ -154,6 +154,7 @@ export const useProjectSecurityTab = (projectId: number) => {
                 privacy_duration: values.privacy.privateMonths,
                 visible_duration: values.privacy.visibleMonths,
                 public_duration: values.privacy.publicMonths,
+                data_license: values.privacy.license,
                 contact,
                 managers,
                 members,

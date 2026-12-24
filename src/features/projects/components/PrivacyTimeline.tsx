@@ -9,9 +9,9 @@ import { formatUtcDay } from "./stats/statsFormat";
 
 const DATE_LABELS: Record<ProjectPrivacyStatus, string> = {
     private: "Oldest sample",
-    visible: "Visibility date",
-    public: "Public date",
-    open: "Open date",
+    visible: "Public date",
+    public: "Open date",
+    open: "Open+ date",
 };
 
 interface PrivacyTimelineProps {

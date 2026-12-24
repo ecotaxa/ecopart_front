@@ -252,7 +252,7 @@ describe('ExplorePage', () => {
         renderPage();
 
         // fireEvent rather than userEvent: four clicks on the whole page, kept under the test timeout.
-        for (const status of ['Private', 'Visible', 'Public', 'Open']) fireEvent.click(screen.getByRole('checkbox', { name: status }));
+        for (const status of ['Private', 'Public', 'Open', 'Open+']) fireEvent.click(screen.getByRole('checkbox', { name: status }));
         expect(screen.queryByText('Check at least one status, or "Also my projects, whatever their status".')).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Apply filters' }));
         await waitFor(() => expect(bodies).toHaveLength(1));
@@ -555,7 +555,7 @@ describe('ExplorePage', () => {
         it('needs at least one status, "My projects" not being offered', () => {
             renderPage();
 
-            for (const status of ['Private', 'Visible', 'Public', 'Open']) fireEvent.click(screen.getByRole('checkbox', { name: status }));
+            for (const status of ['Private', 'Public', 'Open', 'Open+']) fireEvent.click(screen.getByRole('checkbox', { name: status }));
             expect(screen.getByText('Check at least one status.')).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Apply filters' })).toBeDisabled();
         });

@@ -145,7 +145,7 @@ describe('exportSelection', () => {
         it('only tells the sample types, the statuses and the classification state of an empty selection', () => {
             expect(describeCriteria({ ...emptyFilters(), my_projects: false }, [])).toEqual([
                 { label: 'Sample type', values: ['Depth profiles', 'Time series'] },
-                { label: 'Status', values: ['Private', 'Visible', 'Public', 'Open'] },
+                { label: 'Status', values: ['Private', 'Public', 'Open', 'Open+'] },
                 { label: 'CTD · EcoTaxa', values: ['All classification states'] },
             ]);
         });
@@ -181,7 +181,7 @@ describe('exportSelection', () => {
                 { label: 'Sample', values: ['Name tara', 'Name ge_'] },
                 { label: 'Time', values: ['06:00 to 18:30 UTC'] },
                 { label: 'Pressure', values: ['0 to 1000 dbar'] },
-                { label: 'Status', values: ['Public', 'Open', 'Also my projects, whatever their status'] },
+                { label: 'Status', values: ['Open', 'Open+', 'Also my projects, whatever their status'] },
                 {
                     label: 'CTD · EcoTaxa',
                     values: ['Linked to CTD data', 'Imported in EcoTaxa', 'Not living categories excluded', 'Fully validated samples'],

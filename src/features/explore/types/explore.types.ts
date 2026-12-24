@@ -23,7 +23,7 @@ export const SAMPLE_TYPES_OF_MODE: Record<ExploreMode, readonly ExploreSampleTyp
 /** The tabs of the Explore page (the last segment of its route). */
 export type ExploreTab = "stats" | "graphs" | "exportable";
 
-/** Data access status of a project, from its privacy / visible / public durations. */
+/** Data access status of a project, from its privacy / visible / public durations; ids shown as Private, Public, Open, Open+. */
 export type PrivacyStatus = "private" | "visible" | "public" | "open";
 
 export const PRIVACY_STATUSES: readonly PrivacyStatus[] = ["private", "visible", "public", "open"];
